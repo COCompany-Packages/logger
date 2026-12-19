@@ -1,0 +1,8 @@
+node_modules/
+dist/
+coverage/
+*.tgz
+.release-notes.md
+.npm/
+.DS_Store
+Thumbs.db

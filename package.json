@@ -1,0 +1,161 @@
+{
+  "name": "@co-company/logger",
+  "version": "1.0.0",
+  "description": "Centralized, structured, Temporal-native, security-first logging system for C. O. Company Node.js >=26 services and frameworks.",
+  "type": "module",
+  "license": "MIT",
+  "author": "C. O. Company",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/COCompany-Packages/logger.git"
+  },
+  "homepage": "https://github.com/COCompany-Packages/logger#readme",
+  "bugs": {
+    "url": "https://github.com/COCompany-Packages/logger/issues"
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/cjs/index.cjs"
+    },
+    "./transports": {
+      "types": "./dist/types/transports/index.d.ts",
+      "import": "./dist/esm/transports/index.js",
+      "require": "./dist/cjs/transports/index.cjs"
+    },
+    "./security": {
+      "types": "./dist/types/security/index.d.ts",
+      "import": "./dist/esm/security/index.js",
+      "require": "./dist/cjs/security/index.cjs"
+    },
+    "./context": {
+      "types": "./dist/types/context/index.d.ts",
+      "import": "./dist/esm/context/index.js",
+      "require": "./dist/cjs/context/index.cjs"
+    },
+    "./express": {
+      "types": "./dist/types/adapters/express.d.ts",
+      "import": "./dist/esm/adapters/express.js",
+      "require": "./dist/cjs/adapters/express.cjs"
+    },
+    "./nestjs": {
+      "types": "./dist/types/adapters/nestjs.d.ts",
+      "import": "./dist/esm/adapters/nestjs.js",
+      "require": "./dist/cjs/adapters/nestjs.cjs"
+    },
+    "./fastify": {
+      "types": "./dist/types/adapters/fastify.d.ts",
+      "import": "./dist/esm/adapters/fastify.js",
+      "require": "./dist/cjs/adapters/fastify.cjs"
+    },
+    "./koa": {
+      "types": "./dist/types/adapters/koa.d.ts",
+      "import": "./dist/esm/adapters/koa.js",
+      "require": "./dist/cjs/adapters/koa.cjs"
+    },
+    "./hono": {
+      "types": "./dist/types/adapters/hono.d.ts",
+      "import": "./dist/esm/adapters/hono.js",
+      "require": "./dist/cjs/adapters/hono.cjs"
+    },
+    "./adapters/express": {
+      "types": "./dist/types/adapters/express.d.ts",
+      "import": "./dist/esm/adapters/express.js",
+      "require": "./dist/cjs/adapters/express.cjs"
+    },
+    "./adapters/nestjs": {
+      "types": "./dist/types/adapters/nestjs.d.ts",
+      "import": "./dist/esm/adapters/nestjs.js",
+      "require": "./dist/cjs/adapters/nestjs.cjs"
+    },
+    "./adapters/fastify": {
+      "types": "./dist/types/adapters/fastify.d.ts",
+      "import": "./dist/esm/adapters/fastify.js",
+      "require": "./dist/cjs/adapters/fastify.cjs"
+    },
+    "./adapters/koa": {
+      "types": "./dist/types/adapters/koa.d.ts",
+      "import": "./dist/esm/adapters/koa.js",
+      "require": "./dist/cjs/adapters/koa.cjs"
+    },
+    "./adapters/hono": {
+      "types": "./dist/types/adapters/hono.d.ts",
+      "import": "./dist/esm/adapters/hono.js",
+      "require": "./dist/cjs/adapters/hono.cjs"
+    },
+    "./adapters/compat": {
+      "types": "./dist/types/adapters/compat.d.ts",
+      "import": "./dist/esm/adapters/compat.js",
+      "require": "./dist/cjs/adapters/compat.cjs"
+    }
+  },
+  "files": [
+    "dist",
+    "docs",
+    "README.md",
+    "README.es.md",
+    "CHANGELOG.md",
+    "CHANGELOG.es.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "co-company",
+    "logger",
+    "logging",
+    "temporal",
+    "structured-logging",
+    "observability",
+    "redaction",
+    "express",
+    "nestjs",
+    "fastify",
+    "koa",
+    "hono",
+    "nodejs",
+    "typescript"
+  ],
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\"",
+    "build:esm": "tsc -p tsconfig.esm.json",
+    "build:cjs": "tsc -p tsconfig.cjs.json && node scripts/rename-cjs.mjs",
+    "build:types": "tsc -p tsconfig.types.json",
+    "build": "npm run clean && npm run build:esm && npm run build:cjs && npm run build:types",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:policy": "node scripts/check-policy.mjs",
+    "test": "node --test tests/*.test.ts",
+    "test:integration": "node scripts/integration-smoke.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
+    "changelog:update": "node scripts/update-changelog.mjs",
+    "prepublishOnly": "npm run check:policy && npm run typecheck && npm run build && npm test"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "express": ">=4.18.0 <6.0.0",
+    "@nestjs/common": ">=10.0.0 <12.0.0",
+    "fastify": ">=4.0.0 <6.0.0",
+    "koa": ">=2.14.0 <4.0.0",
+    "hono": ">=4.0.0 <5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "express": { "optional": true },
+    "@nestjs/common": { "optional": true },
+    "fastify": { "optional": true },
+    "koa": { "optional": true },
+    "hono": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/node": ">=26.0.0",
+    "typescript": ">=6.0.0"
+  }
+}
