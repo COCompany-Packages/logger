@@ -2,15 +2,14 @@
 
 > **Language:** **English** | [Español](./README.es.md)
 
-Centralized, zero-dependency, **Temporal-native**, security-first structured logging library for **C. O. Company** Node.js services and web frameworks.
+Centralized, structured, **TC39 Temporal-native**, zero-dependency logging system for **C. O. Company** across Node.js `>=26`, browsers, and Angular `>=22 <24`.
 
-- **Runtime requirement:** `Node.js >= 26.0.0` (uses native TC39 `Temporal` API — **zero `Date` usage**).
-- **Zero production dependencies** in the core engine.
-- **6 log levels:** `trace`, `debug`, `info`, `warn`, `error`, `fatal` (+ `silent`).
-- **Built-in secret redaction:** deep key/pattern redaction, Bearer/JWT masking, URL credential scrubbing, query-string scrubbing, and CRLF/ANSI log-forging protection.
-- **Automatic request correlation:** `AsyncLocalStorage` context preserved across `.child()` loggers.
-- **Pluggable transports & observability presets:** `standard`, `gcp` (Cloud Logging), and `otel` (OpenTelemetry).
-- **Optional zero-coupling framework adapters:** Express, NestJS, Fastify, Koa, Hono, and Pino/Media Server compatibility wrappers.
+- **Zero runtime dependencies** & dual **ESM + CJS** exports with `.d.ts` declarations.
+- **100 % TC39 `Temporal` API** (zero legacy `Date` usage anywhere).
+- **Automatic PII / secret redaction** (`password`, `token`, `authorization`, `apiKey`, `cookie`, credit cards, JWTs, control-character log-injection stripping).
+- **Configurable & silenceable externally** (`setLevel()`, `setTransports()`, `silence()`, `configureDefaultLogger()`, `silenceDefaultLogger()`).
+- **Browser-safe entrypoint** (`@co-company/logger/browser`) with zero `node:*` imports + **Angular DI adapter** (`@co-company/logger/angular`).
+- **Optional framework adapters** for Express, NestJS, Fastify, Koa, Hono, and Angular.
 
 ---
 
@@ -20,108 +19,274 @@ Centralized, zero-dependency, **Temporal-native**, security-first structured log
 npm install @co-company/logger
 ```
 
+**Requirements:** `Node.js >= 26.0.0` (native TC39 `Temporal`). Optional peer dependencies are only needed if you use their respective framework adapter (`@angular/core >=22.0.0 <24.0.0`, `@nestjs/common`, `express`, `fastify`, `koa`, `hono`).
+
 ---
 
-## Quick Start
+## Subpath Exports
+
+| Subpath | Purpose |
+| --- | --- |
+| `@co-company/logger` | Core Node.js logger (`createLogger`, `CoLogger`, `getDefaultLogger`, `configureDefaultLogger`, `silenceDefaultLogger`), levels, formatters, redactor, serializers, context store, and all transports |
+| `@co-company/logger/browser` | Browser / SSR / Web Worker entrypoint (`createBrowserLogger`, `BrowserConsoleTransport`, `MemoryTransport`, `CallbackTransport`, `getDefaultBrowserLogger`, `configureDefaultBrowserLogger`, `silenceDefaultBrowserLogger`) — zero `node:*` imports |
+| `@co-company/logger/angular` | Angular `>=22 <24` DI integration (`CO_LOGGER_TOKEN`, `provideCoLogger`, `createAngularLogger`) |
+| `@co-company/logger/transports` | Standalone transports (`ConsoleTransport`, `BrowserConsoleTransport`, `FileTransport`, `RotatingFileTransport`, `StreamTransport`, `CallbackTransport`, `MemoryTransport`) |
+| `@co-company/logger/security` | Redactor utilities (`createRedactor`, `DEFAULT_SENSITIVE_KEYS`, `DEFAULT_SENSITIVE_KEY_PATTERNS`) |
+| `@co-company/logger/context` | `AsyncLocalStorage`-backed request context (`LogContextStore`, `runWithLogContext`, `getLogContext`, `updateLogContext`) |
+| `@co-company/logger/express` | Express request logging & correlation middleware (`createExpressLoggerMiddleware`) |
+| `@co-company/logger/nestjs` | NestJS `LoggerService` adapter (`NestCoLogger`, `createNestLogger`) |
+| `@co-company/logger/fastify` | Fastify logger hooks & bridge (`createFastifyLoggerPlugin`) |
+| `@co-company/logger/koa` | Koa request logging middleware (`createKoaLoggerMiddleware`) |
+| `@co-company/logger/hono` | Hono request logging middleware (`createHonoLoggerMiddleware`) |
+
+---
+
+## 1. Creating & Configuring a Logger
+
+`createLogger(config)` creates an isolated logger instance configured per service and environment (`development`, `test`, `production`).
+
+### Log Levels
+Ordered from lowest to highest severity:
+`trace` → `debug` → `info` → `warn` → `error` → `fatal` (plus `silent` to mute all output).
 
 ```ts
 import { createLogger } from '@co-company/logger';
 
 const logger = createLogger({
-  project: 'my-platform',
-  service: 'api',
-  environment: process.env.NODE_ENV ?? 'development',
-  version: '1.0.0',
+  project: 'billing-platform',
+  service: 'invoices-api',
+  module: 'checkout',
+  version: '2.1.0',
+  environment: 'production', // 'development' | 'test' | 'production'
+  level: 'info',             // 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal' | 'silent'
+  format: 'json',            // 'pretty' | 'json' | custom LogFormatter
+  jsonPreset: 'standard',    // 'standard' | 'otel'
+  timestamp: 'iso',          // 'iso' | 'local' | 'time' | 'epochMs' | 'none'
+  colors: 'auto',            // true | false | 'auto'
+  defaultContext: { region: 'us-east-1' },
 });
 
-logger.info('Server listening', { port: 3000 });
+logger.info('Invoice issued', { invoiceId: 'inv_102', amount: 49.99 });
+logger.warn('Payment gateway slow response', { latencyMs: 1420 });
+logger.error('Failed to charge customer', { err: new Error('Card declined'), customerId: 'cus_9' });
+```
 
-const authLogger = logger.child({ module: 'auth' });
-authLogger.warn('Rate limit reached', { ip: '203.0.113.10', attempts: 6 });
+### Environment Presets & Env Resolution
+`resolveConfigFromEnv(env)` reads standard environment variables (`NODE_ENV`, `LOG_LEVEL`, `LOG_FORMAT`, `LOG_COLORS`, `SERVICE_NAME`) and merges them with `ENVIRONMENT_PRESETS`:
 
-try {
-  throw new Error('Upstream connection refused');
-} catch (err) {
-  authLogger.error('Upstream request failed', { err, endpoint: '/v1/tokens' });
-}
+```ts
+import { createLogger, resolveConfigFromEnv } from '@co-company/logger';
+
+const logger = createLogger({
+  ...resolveConfigFromEnv(process.env),
+  service: 'orders-worker',
+});
 ```
 
 ---
 
-## Temporal API & Timestamps
+## 2. Child Loggers, External Control & Silencing
 
-`@co-company/logger` uses exclusively the **TC39 Temporal API** (`Temporal.Now.instant()`, `Temporal.Instant`, `Temporal.ZonedDateTime`) for all timestamps and elapsed duration measurements. Legacy JavaScript `Date` is never used.
+Every logger supports creating scoped child loggers (`child(bindings)`) and changing level, transports, or silencing at runtime:
 
-Supported `timestampFormat` values:
-- `'iso'` — `Temporal.Now.instant().toString()` (default in JSON mode).
-- `'local'` — local `YYYY-MM-DD HH:mm:ss.SSS` via `Temporal.Now.zonedDateTimeISO()`.
-- `'time'` — local `HH:mm:ss.SSS` via `Temporal.Now.zonedDateTimeISO()`.
-- `'epoch'` — epoch milliseconds via `Temporal.Now.instant().epochMilliseconds`.
-- `'none'` — omit timestamp.
-- Custom formatter `(instant: Temporal.Instant) => string`.
+```ts
+const authLogger = logger.child({ module: 'auth', tenantId: 'co-01' });
+authLogger.info('Session started', { userId: 'usr_42' });
+
+// Change verbosity dynamically (e.g., debug a live incident)
+logger.setLevel('debug');
+
+// Swap destinations dynamically
+logger.setTransports([customTransport]);
+
+// Mute all output (useful in tests or quiet CLI runs)
+logger.silence();
+```
+
+### Shared Default Logger
+When utility modules share a default singleton logger, configure or silence it once at app startup:
+
+```ts
+import {
+  configureDefaultLogger,
+  getDefaultLogger,
+  silenceDefaultLogger,
+} from '@co-company/logger';
+
+configureDefaultLogger({ service: 'my-service', level: 'info', format: 'pretty' });
+getDefaultLogger().info('Application booted');
+
+// In unit tests:
+silenceDefaultLogger();
+```
 
 ---
 
-## Framework Adapters (Optional Subpath Exports)
+## 3. Request Context Propagation (`AsyncLocalStorage`)
 
-None of the frameworks below are required dependencies; install only the framework your service uses.
+`@co-company/logger/context` automatically attaches `requestId`, `correlationId`, `userId`, or custom fields to every log emitted inside an async call tree without passing the logger through every function parameter.
 
-| Framework | Import Path | Exports |
-| --- | --- | --- |
-| **NestJS** | `@co-company/logger/nestjs` | `NestLoggerAdapter`, `CO_LOGGER_TOKEN`, `createNestLoggerMiddleware`, `logNestException` |
-| **Express** | `@co-company/logger/express` | `createExpressContextMiddleware`, `createExpressHttpLoggerMiddleware` |
-| **Fastify** | `@co-company/logger/fastify` | `registerFastifyLoggerHooks` |
-| **Koa** | `@co-company/logger/koa` | `createKoaLoggerMiddleware` |
-| **Hono** | `@co-company/logger/hono` | `createHonoLoggerMiddleware` |
-| **Compatibility** | `@co-company/logger/adapters/compat` | `createPinoCompatLogger`, `createMediaServerCompatLogger` |
-| **Transports** | `@co-company/logger/transports` | `ConsoleTransport`, `StreamTransport`, `FileTransport`, `RotatingFileTransport`, `MemoryTransport`, `CallbackTransport` |
-| **Security** | `@co-company/logger/security` | `redactData`, `sanitizeString`, `sanitizeUrl`, `createRedactor` |
-| **Context** | `@co-company/logger/context` | `LogContextStore`, `defaultLogContext`, `runWithLogContext`, `getLogContext` |
+```ts
+import { createLogger } from '@co-company/logger';
+import { runWithLogContext, updateLogContext } from '@co-company/logger/context';
 
-### NestJS Example
+const logger = createLogger({ service: 'payments-api' });
 
+await runWithLogContext({ correlationId: 'corr-987', requestId: 'req-123' }, async () => {
+  logger.info('Validating cart'); // automatically includes correlationId & requestId
+  updateLogContext({ userId: 'usr_77' });
+  logger.info('Charging card');   // now also includes userId
+});
+```
+
+---
+
+## 4. Transports
+
+All transports implement `LogTransport` (`{ name, minLevel?, format?, log(record, formatted), flush?(), close?() }`):
+
+| Transport | Description |
+| --- | --- |
+| `ConsoleTransport` | Writes to `process.stdout` / `process.stderr` in Node.js (supports pretty ANSI colors or JSON). |
+| `BrowserConsoleTransport` | Browser/DevTools safe transport (`console.debug/info/warn/error` isolated internally with optional custom `sink`). |
+| `FileTransport` | Appends formatted records to a file on disk. |
+| `RotatingFileTransport` | Size-based rotating file transport (`maxSizeBytes`, `maxFiles`). |
+| `StreamTransport` | Writes to any Node.js `Writable` stream. |
+| `CallbackTransport` | Forwards each `(record, formatted)` to a custom callback (e.g., Sentry, Datadog, Loki). |
+| `MemoryTransport` | Captures `{ record, formatted }` entries in memory — ideal for Vitest assertions. |
+
+```ts
+import {
+  createLogger,
+  ConsoleTransport,
+  RotatingFileTransport,
+  CallbackTransport,
+} from '@co-company/logger';
+
+const logger = createLogger({
+  service: 'media-gateway',
+  transports: [
+    new ConsoleTransport({ minLevel: 'info' }),
+    new RotatingFileTransport({
+      filePath: './logs/app.log',
+      maxSizeBytes: 10 * 1024 * 1024,
+      maxFiles: 5,
+      minLevel: 'warn',
+    }),
+    new CallbackTransport({
+      minLevel: 'error',
+      onLog: (record) => {
+        // Forward critical events to an external monitoring endpoint
+      },
+    }),
+  ],
+});
+```
+
+---
+
+## 5. Automatic Security Redaction & Serialization
+
+By default, `createRedactor` masks sensitive keys (case-insensitive & pattern-matched: `password`, `token`, `secret`, `authorization`, `apiKey`, `cookie`, `creditCard`, `ssn`, etc.), masks embedded JWT/Bearer strings, and neutralizes newline log injection.
+
+```ts
+import { createLogger, createRedactor } from '@co-company/logger';
+
+const logger = createLogger({
+  service: 'auth-api',
+  redaction: {
+    keys: ['pinCode', 'nationalId'],
+    replacement: '[MASKED]',
+  },
+});
+
+logger.info('Login attempt', {
+  email: 'user@example.com',
+  password: 'super-secret-password', // logged as "[MASKED]"
+  pinCode: '1234',                   // logged as "[MASKED]"
+});
+
+// Standalone redactor usage:
+const redactor = createRedactor({ keys: ['iban'] });
+const safePayload = redactor.redact({ iban: 'ES9121000418450200051332', user: 'ana' });
+```
+
+Circular references, `BigInt`, `Map`, `Set`, `Error` causes, and stack traces are safely serialized via `serializeValue`, `serializeError`, and `safeJsonStringify`.
+
+---
+
+## 6. Browser & Angular (`>=22 <24`) Usage
+
+Use `@co-company/logger/browser` in browser apps (zero `node:*` imports) or `@co-company/logger/angular` directly in Angular DI:
+
+```ts
+import { createBrowserLogger, MemoryTransport } from '@co-company/logger/browser';
+
+const browserLogger = createBrowserLogger({
+  service: 'web-portal',
+  level: 'info',
+});
+browserLogger.info('Route rendered', { path: '/dashboard' });
+```
+
+```ts
+// Angular >= 22 (<24) standalone app config
+import { provideCoLogger, CO_LOGGER_TOKEN } from '@co-company/logger/angular';
+
+export const appConfig = {
+  providers: [
+    provideCoLogger({ service: 'admin-ui', level: 'warn' }),
+  ],
+};
+```
+
+---
+
+## 7. Backend Framework Adapters
+
+### Express
+```ts
+import express from 'express';
+import { createLogger } from '@co-company/logger';
+import { createExpressLoggerMiddleware } from '@co-company/logger/express';
+
+const app = express();
+const logger = createLogger({ service: 'express-api' });
+app.use(createExpressLoggerMiddleware(logger));
+```
+
+### NestJS
 ```ts
 import { NestFactory } from '@nestjs/core';
 import { createLogger } from '@co-company/logger';
-import { NestLoggerAdapter, CO_LOGGER_TOKEN, createNestLoggerMiddleware } from '@co-company/logger/nestjs';
+import { createNestLogger } from '@co-company/logger/nestjs';
 
-const rootLogger = createLogger({ project: 'co-platform', service: 'billing-api' });
+const logger = createLogger({ service: 'nest-api' });
 const app = await NestFactory.create(AppModule, {
-  logger: new NestLoggerAdapter(rootLogger),
+  logger: createNestLogger(logger),
 });
-app.use(createNestLoggerMiddleware({ logger: rootLogger }));
 ```
 
-### Fastify / Koa / Hono Examples
-
+### Fastify, Koa & Hono
 ```ts
-import { registerFastifyLoggerHooks } from '@co-company/logger/fastify';
-import { createKoaLoggerMiddleware } from '@co-company/logger/koa';
-import { createHonoLoggerMiddleware } from '@co-company/logger/hono';
-
 // Fastify
-registerFastifyLoggerHooks(fastify, { logger });
-
+import { createFastifyLoggerPlugin } from '@co-company/logger/fastify';
 // Koa
-koaApp.use(createKoaLoggerMiddleware({ logger }));
-
+import { createKoaLoggerMiddleware } from '@co-company/logger/koa';
 // Hono
-honoApp.use('*', createHonoLoggerMiddleware({ logger }));
+import { createHonoLoggerMiddleware } from '@co-company/logger/hono';
 ```
-
----
-
-## Documentation
-
-- [Architecture & Security Design](./docs/ARCHITECTURE.md) ([Español](./docs/ARCHITECTURE.es.md))
 
 ---
 
 ## Scripts
 
 ```bash
-npm run typecheck
-npm run build
-npm test
-npm run prepublishOnly
+npm run check:policy     # Verify Node >= 26, Temporal-only (zero Date), bilingual docs
+npm run typecheck        # Strict TypeScript check
+npm run lint             # ESLint (no-console: error)
+npm run build            # Dual ESM + CJS + DTS build
+npm test                 # Vitest suite
+npm run test:integration # Dual ESM/CJS & tarball smoke test
+npm run docs:api         # Generate TypeDoc HTML reference in docs/api/
 ```

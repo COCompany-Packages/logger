@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it } from "vitest";
 import { createLogger, LogContextStore, MemoryTransport } from "../dist/esm/index.js";
 import { registerFastifyLoggerHooks } from "../dist/esm/adapters/fastify.js";
 import { createHonoLoggerMiddleware } from "../dist/esm/adapters/hono.js";

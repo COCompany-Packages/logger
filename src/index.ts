@@ -1,4 +1,10 @@
-export { CoLogger, createLogger } from "./core/logger.js";
+export {
+    CoLogger,
+    configureDefaultLogger,
+    createLogger,
+    getDefaultLogger,
+    silenceDefaultLogger,
+} from "./core/logger.js";
 export { ENVIRONMENT_PRESETS, resolveConfigFromEnv, resolveEnvironment } from "./config/env.js";
 export {
     defaultLogContext,
@@ -43,12 +49,15 @@ export {
     formatTimestamp,
 } from "./time.js";
 export {
+    BrowserConsoleTransport,
     CallbackTransport,
     ConsoleTransport,
     FileTransport,
     MemoryTransport,
     RotatingFileTransport,
     StreamTransport,
+    type BrowserConsoleSink,
+    type BrowserConsoleTransportOptions,
     type CallbackTransportOptions,
     type ConsoleTransportOptions,
     type FileTransportOptions,

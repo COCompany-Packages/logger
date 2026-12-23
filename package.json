@@ -41,6 +41,21 @@
       "import": "./dist/esm/context/index.js",
       "require": "./dist/cjs/context/index.cjs"
     },
+    "./browser": {
+      "types": "./dist/types/browser/index.d.ts",
+      "import": "./dist/esm/browser/index.js",
+      "require": "./dist/cjs/browser/index.cjs"
+    },
+    "./angular": {
+      "types": "./dist/types/adapters/angular.d.ts",
+      "import": "./dist/esm/adapters/angular.js",
+      "require": "./dist/cjs/adapters/angular.cjs"
+    },
+    "./adapters/angular": {
+      "types": "./dist/types/adapters/angular.d.ts",
+      "import": "./dist/esm/adapters/angular.js",
+      "require": "./dist/cjs/adapters/angular.cjs"
+    },
     "./express": {
       "types": "./dist/types/adapters/express.d.ts",
       "import": "./dist/esm/adapters/express.js",
@@ -129,33 +144,54 @@
     "build:types": "tsc -p tsconfig.types.json",
     "build": "npm run clean && npm run build:esm && npm run build:cjs && npm run build:types",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests",
     "check:policy": "node scripts/check-policy.mjs",
-    "test": "node --test tests/*.test.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:integration": "node scripts/integration-smoke.mjs",
+    "docs:api": "typedoc --options typedoc.json",
     "version:bump": "node scripts/bump-version.mjs",
     "changelog:update": "node scripts/update-changelog.mjs",
-    "prepublishOnly": "npm run check:policy && npm run typecheck && npm run build && npm test"
+    "prepublishOnly": "npm run check:policy && npm run typecheck && npm run lint && npm run build && npm test"
   },
   "publishConfig": {
     "access": "public"
   },
-  "dependencies": {},
   "peerDependencies": {
-    "express": ">=4.18.0 <6.0.0",
+    "@angular/core": ">=22.0.0 <24.0.0",
     "@nestjs/common": ">=10.0.0 <12.0.0",
+    "express": ">=4.18.0 <6.0.0",
     "fastify": ">=4.0.0 <6.0.0",
-    "koa": ">=2.14.0 <4.0.0",
-    "hono": ">=4.0.0 <5.0.0"
+    "hono": ">=4.0.0 <5.0.0",
+    "koa": ">=2.14.0 <4.0.0"
   },
   "peerDependenciesMeta": {
-    "express": { "optional": true },
-    "@nestjs/common": { "optional": true },
-    "fastify": { "optional": true },
-    "koa": { "optional": true },
-    "hono": { "optional": true }
+    "@angular/core": {
+      "optional": true
+    },
+    "express": {
+      "optional": true
+    },
+    "@nestjs/common": {
+      "optional": true
+    },
+    "fastify": {
+      "optional": true
+    },
+    "koa": {
+      "optional": true
+    },
+    "hono": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/node": ">=26.0.0",
-    "typescript": ">=6.0.0"
+    "eslint": "^10.17.0",
+    "typedoc": "^0.28.20",
+    "typescript": ">=6.0.0",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
   }
 }

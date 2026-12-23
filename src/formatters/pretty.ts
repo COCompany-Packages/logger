@@ -38,7 +38,10 @@ export interface PrettyFormatterOptions {
     readonly showTimestamp?: boolean;
 }
 
-export function resolveColorsEnabled(mode: ColorMode | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+export function resolveColorsEnabled(
+    mode: ColorMode | undefined,
+    env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {},
+): boolean {
     if (typeof mode === "boolean") {
         return mode;
     }
@@ -46,8 +49,6 @@ export function resolveColorsEnabled(mode: ColorMode | undefined, env: NodeJS.Pr
         return false;
     }
     if (env.NO_COLOR === "") {
-        // Per no-color.org, even empty NO_COLOR in some tools or presence in Media Server disables colors.
-        // Wait: Media Server uses `process.env.NO_COLOR === undefined`; respecting presence if defined.
         return false;
     }
     if (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== "0" && env.FORCE_COLOR.toLowerCase() !== "false") {
@@ -56,7 +57,7 @@ export function resolveColorsEnabled(mode: ColorMode | undefined, env: NodeJS.Pr
     if (env.CI && env.CI !== "0" && env.CI.toLowerCase() !== "false") {
         return false;
     }
-    return Boolean(process.stdout?.isTTY);
+    return typeof process !== "undefined" ? Boolean(process.stdout?.isTTY) : false;
 }
 
 function shortId(value: string, enabled: boolean): string {

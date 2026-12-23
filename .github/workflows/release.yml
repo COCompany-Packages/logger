@@ -52,6 +52,9 @@ jobs:
       - name: TypeScript strict typecheck
         run: npm run typecheck
 
+      - name: Lint (no-console & TypeScript rules)
+        run: npm run lint
+
   build-and-test:
     name: Build, Unit & Integration Tests
     runs-on: ubuntu-latest

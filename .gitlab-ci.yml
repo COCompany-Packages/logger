@@ -45,6 +45,7 @@ typecheck:
   <<: *npm_install
   script:
     - npm run typecheck
+    - npm run lint
 
 build:
   stage: build

@@ -53,7 +53,9 @@ export const ENVIRONMENT_PRESETS: Readonly<Record<LogEnvironment, EnvironmentDef
     },
 };
 
-export function resolveEnvironment(env: NodeJS.ProcessEnv = process.env): LogEnvironment {
+export function resolveEnvironment(
+    env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {},
+): LogEnvironment {
     if (env.VITEST === "true" || env.JEST_WORKER_ID !== undefined) {
         return "test";
     }
@@ -89,7 +91,7 @@ function parseOptionalJsonPreset(raw: string | undefined): JsonSchemaPreset | un
     return undefined;
 }
 
-function parseOptionalColorMode(env: NodeJS.ProcessEnv): ColorMode | undefined {
+function parseOptionalColorMode(env: Record<string, string | undefined>): ColorMode | undefined {
     if (env.NO_COLOR !== undefined) {
         return false;
     }
@@ -120,7 +122,7 @@ function parseOptionalTimestamp(raw: string | undefined): TimestampFormat | unde
  */
 export function resolveConfigFromEnv(
     overrides: LoggerConfig = {},
-    env: NodeJS.ProcessEnv = process.env,
+    env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {},
 ): LoggerConfig {
     const environment = overrides.environment ?? resolveEnvironment(env);
     const preset = ENVIRONMENT_PRESETS[environment];

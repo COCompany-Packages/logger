@@ -12,6 +12,8 @@ const tmp = mkdtempSync(join(tmpdir(), 'co-logger-integration-'));
 try {
   // 1. Verify ESM root + transports + security + all 5 framework adapters
   const esmCore = await import(pathToFileURL(resolve(ROOT, 'dist/esm/index.js')).href);
+  const esmBrowser = await import(pathToFileURL(resolve(ROOT, 'dist/esm/browser/index.js')).href);
+  const esmAngular = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/angular.js')).href);
   const esmTransports = await import(pathToFileURL(resolve(ROOT, 'dist/esm/transports/index.js')).href);
   const esmNest = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/nestjs.js')).href);
   const esmExpress = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/express.js')).href);
@@ -32,6 +34,8 @@ try {
   assert.equal(mem.records[0].context.password, '[REDACTED]');
   assert.ok(mem.records[0].timestamp instanceof Temporal.Instant);
 
+  assert.equal(typeof esmBrowser.createBrowserLogger, 'function');
+  assert.equal(typeof esmAngular.provideCoLogger, 'function');
   assert.equal(typeof esmNest.NestLoggerAdapter, 'function');
   assert.equal(typeof esmNest.createNestLoggerMiddleware, 'function');
   assert.equal(typeof esmExpress.createExpressHttpLoggerMiddleware, 'function');

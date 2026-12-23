@@ -128,6 +128,8 @@ export interface Logger {
 
     isLevelEnabled(level: LogLevel): boolean;
     setLevel(level: LogLevelWithSilent): void;
+    setTransports(transports: readonly LogTransport[]): void;
+    silence(): void;
 
     trace(message: string, context?: LogMeta): void;
     trace(context: LogMeta, message: string): void;

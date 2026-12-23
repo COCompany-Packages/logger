@@ -7,4 +7,5 @@ export {
     type FileTransportOptions,
     type RotatingFileTransportOptions,
 } from "./file.js";
+export { BrowserConsoleTransport, type BrowserConsoleSink, type BrowserConsoleTransportOptions } from "./browser.js";
 export { CallbackTransport, type CallbackTransportOptions } from "./callback.js";
