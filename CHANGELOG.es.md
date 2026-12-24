@@ -6,6 +6,16 @@ Todas las publicaciones automáticas en npm y cambios de `@co-company/logger` se
 
 <!-- releases -->
 
+## [v1.2.1] - 2026-12-24
+
+- **Paquete npm:** [`@co-company/logger@1.2.1`](https://www.npmjs.com/package/@co-company/logger/v/1.2.1)
+- **Publicado en (UTC):** `2026-12-24T20:30:30.457718018Z`
+- **Tipo de versión:** `patch` | **Pipeline:** GitHub Actions | **Commit:** `753a608`
+
+### Mantenimiento y otros cambios
+- Merge branch 'main' of https://github.com/COCompany-Packages/logger (`753a608`)
+- docs: documentation for any functions (`25d654e`)
+
 ## [v1.2.0] - 2026-12-23
 
 - **Paquete npm:** [`@co-company/logger@1.2.0`](https://www.npmjs.com/package/@co-company/logger/v/1.2.0)
