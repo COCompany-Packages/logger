@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
+import { logger as defaultLogger } from "../core/logger.js";
 import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { Logger, LogLevel } from "../types.js";
@@ -19,7 +20,7 @@ export interface KoaContextLike {
 export type KoaNext = () => Promise<unknown>;
 
 export interface KoaLoggerMiddlewareOptions {
-    readonly logger: Logger;
+    readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
     readonly skip?: (ctx: KoaContextLike) => boolean;
@@ -30,8 +31,9 @@ export interface KoaLoggerMiddlewareOptions {
  * and logging structured HTTP requests and unhandled errors.
  */
 export function createKoaLoggerMiddleware(
-    options: KoaLoggerMiddlewareOptions,
+    options: KoaLoggerMiddlewareOptions = {},
 ): (ctx: KoaContextLike, next: KoaNext) => Promise<void> {
+    const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
     const redactor = createRedactor({ redactUrls: true });
@@ -52,7 +54,7 @@ export function createKoaLoggerMiddleware(
                     const durationMs = elapsedMsSince(startedAt);
                     const level: LogLevel =
                         ctx.status >= 500 ? "error" : ctx.status >= 400 ? "warn" : "info";
-                    options.logger[level](`${ctx.method} ${safePath}`, {
+                    targetLogger[level](`${ctx.method} ${safePath}`, {
                         method: ctx.method,
                         path: safePath,
                         statusCode: ctx.status,
@@ -61,7 +63,7 @@ export function createKoaLoggerMiddleware(
                 }
             } catch (err) {
                 const durationMs = elapsedMsSince(startedAt);
-                options.logger.error(`Unhandled Koa error in ${ctx.method} ${safePath}`, {
+                targetLogger.error(`Unhandled Koa error in ${ctx.method} ${safePath}`, {
                     method: ctx.method,
                     path: safePath,
                     durationMs,

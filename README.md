@@ -27,8 +27,8 @@ npm install @co-company/logger
 
 | Subpath | Purpose |
 | --- | --- |
-| `@co-company/logger` | Core Node.js logger (`createLogger`, `CoLogger`, `getDefaultLogger`, `configureDefaultLogger`, `silenceDefaultLogger`), levels, formatters, redactor, serializers, context store, and all transports |
-| `@co-company/logger/browser` | Browser / SSR / Web Worker entrypoint (`createBrowserLogger`, `BrowserConsoleTransport`, `MemoryTransport`, `CallbackTransport`, `getDefaultBrowserLogger`, `configureDefaultBrowserLogger`, `silenceDefaultBrowserLogger`) — zero `node:*` imports |
+| `@co-company/logger` | Core Node.js logger (`logger`, `configureLogger`, `getLogger`, `isLoggerConfigured`, `resetLogger`, `createLogger`, `createLogInterceptor`, `CoLogger`, `getDefaultLogger`, `configureDefaultLogger`, `silenceDefaultLogger`), levels, formatters, redactor, serializers, context store, and all transports |
+| `@co-company/logger/browser` | Browser / SSR / Web Worker entrypoint (`browserLogger`, `logger`, `configureBrowserLogger`, `getBrowserLogger`, `resetBrowserLogger`, `createBrowserLogger`, `createLogInterceptor`, `BrowserConsoleTransport`, `MemoryTransport`, `CallbackTransport`) — zero `node:*` imports |
 | `@co-company/logger/angular` | Angular `>=22 <24` DI integration (`CO_LOGGER_TOKEN`, `provideCoLogger`, `createAngularLogger`) |
 | `@co-company/logger/transports` | Standalone transports (`ConsoleTransport`, `BrowserConsoleTransport`, `FileTransport`, `RotatingFileTransport`, `StreamTransport`, `CallbackTransport`, `MemoryTransport`) |
 | `@co-company/logger/security` | Redactor utilities (`createRedactor`, `DEFAULT_SENSITIVE_KEYS`, `DEFAULT_SENSITIVE_KEY_PATTERNS`) |
@@ -69,6 +69,34 @@ const logger = createLogger({
 logger.info('Invoice issued', { invoiceId: 'inv_102', amount: 49.99 });
 logger.warn('Payment gateway slow response', { latencyMs: 1420 });
 logger.error('Failed to charge customer', { err: new Error('Card declined'), customerId: 'cus_9' });
+```
+
+### Global App-Wide Logger & Log Interceptors (`configureLogger`, `logger`, `createLogInterceptor`)
+Configure a single shared logger once in `root.ts` / `main.ts` (including `interceptors`, `transports`, `redaction`, and `defaultContext`) and import `logger` (or create module-level `logger.child({ module })`) from any file. Independent `createLogger(...)` instances stay isolated; framework adapters (`express`, `fastify`, `koa`, `hono`, `nestjs`, `angular`) automatically default to the global logger when `logger` is omitted.
+
+```ts
+// root.ts (once at startup)
+import { configureLogger, createLogInterceptor } from '@co-company/logger';
+
+configureLogger({
+  service: 'orders-api',
+  level: 'info',
+  interceptors: [
+    createLogInterceptor((record) => ({
+      ...record,
+      context: { ...(record.context ?? {}), region: 'us-central1' },
+    }), { name: 'region-tag' }),
+    createLogInterceptor((record) => (record.message.includes('healthz') ? false : record), {
+      name: 'drop-healthz',
+    }),
+  ],
+});
+
+// users.service.ts (safe even when imported before `configureLogger` runs)
+import { logger } from '@co-company/logger';
+
+const log = logger.child({ module: 'users' });
+log.info('User updated', { userId: 'u-1' });
 ```
 
 ### Environment Presets & Env Resolution

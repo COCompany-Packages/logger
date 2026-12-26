@@ -1,9 +1,19 @@
 export {
     CoLogger,
     configureDefaultLogger,
+    configureLogger,
     createLogger,
+    createLogInterceptor,
     getDefaultLogger,
+    getLogger,
+    isLoggerConfigured,
+    logger,
+    matchesLogInterceptor,
+    resetDefaultLogger,
+    resetLogger,
     silenceDefaultLogger,
+    silenceLogger,
+    type CustomLogInterceptorOptions,
 } from "./core/logger.js";
 export { ENVIRONMENT_PRESETS, resolveConfigFromEnv, resolveEnvironment } from "./config/env.js";
 export {
@@ -75,6 +85,9 @@ export type {
     LogFormatter,
     Logger,
     LoggerConfig,
+    LogInterceptor,
+    LogInterceptorDisposer,
+    LogInterceptorMatcher,
     LogLevel,
     LogLevelWithSilent,
     LogMeta,

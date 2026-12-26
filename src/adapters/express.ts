@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
+import { logger as defaultLogger } from "../core/logger.js";
 import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { LogContext, Logger, LogLevel } from "../types.js";
@@ -94,7 +95,7 @@ export function createExpressContextMiddleware(
 }
 
 export interface ExpressHttpLoggerOptions {
-    readonly logger: Logger;
+    readonly logger?: Logger | undefined;
     readonly skip?: (req: ExpressRequestLike, res: ExpressResponseLike) => boolean;
     readonly customLogLevel?: (req: ExpressRequestLike, res: ExpressResponseLike) => LogLevel;
     readonly includeIp?: boolean;
@@ -107,9 +108,9 @@ export interface ExpressHttpLoggerOptions {
  * method, statusCode, and latency in milliseconds.
  */
 export function createExpressHttpLoggerMiddleware(
-    options: ExpressHttpLoggerOptions,
+    options: ExpressHttpLoggerOptions = {},
 ): ExpressMiddleware {
-    const { logger } = options;
+    const logger = options.logger ?? defaultLogger;
     const includeIp = options.includeIp ?? false;
     const includeUserAgent = options.includeUserAgent ?? false;
     const sanitizeQuery = options.sanitizeQuery ?? true;
@@ -161,7 +162,7 @@ export function createExpressHttpLoggerMiddleware(
 }
 
 export interface ExpressErrorLoggerOptions {
-    readonly logger: Logger;
+    readonly logger?: Logger | undefined;
     readonly isOperationalError?: (err: unknown) => boolean;
 }
 
@@ -170,9 +171,10 @@ export interface ExpressErrorLoggerOptions {
  * and delegates response rendering to the next error handler.
  */
 export function createExpressErrorLoggerMiddleware(
-    options: ExpressErrorLoggerOptions,
+    options: ExpressErrorLoggerOptions = {},
 ): ExpressErrorMiddleware {
-    const { logger, isOperationalError } = options;
+    const logger = options.logger ?? defaultLogger;
+    const { isOperationalError } = options;
     const redactor = createRedactor({ redactUrls: true });
 
     return (err, req, _res, next) => {

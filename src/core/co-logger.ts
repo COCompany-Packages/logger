@@ -12,6 +12,9 @@ import type {
     LogEnvironment,
     LogFormatter,
     Logger,
+    LogInterceptor,
+    LogInterceptorDisposer,
+    LogInterceptorMatcher,
     LogLevel,
     LogLevelWithSilent,
     LogMeta,
@@ -46,6 +49,7 @@ export interface SharedRuntime {
     readonly redactor: Redactor;
     readonly serialization: ResolvedSerializationOptions;
     transports: readonly LogTransport[];
+    interceptors: LogInterceptor[];
     readonly contextStore: ContextStoreReader | undefined;
     readonly clock: () => Temporal.Instant;
     readonly onTransportError: (error: unknown, transportName: string) => void;
@@ -106,6 +110,53 @@ function resolveFormatter(
     return format === "pretty" ? runtime.prettyFormatter : runtime.jsonFormatter;
 }
 
+export function matchesLogInterceptor(interceptor: LogInterceptor, record: LogRecord): boolean {
+    const matcher = interceptor.match;
+    if (!matcher) {
+        return true;
+    }
+    if (typeof matcher === "function") {
+        return matcher(record);
+    }
+    if (Array.isArray(matcher)) {
+        return matcher.includes(record.level);
+    }
+    const rule = matcher as {
+        readonly levels?: readonly LogLevel[] | undefined;
+        readonly modules?: readonly string[] | undefined;
+        readonly services?: readonly string[] | undefined;
+    };
+    if (rule.levels && !rule.levels.includes(record.level)) {
+        return false;
+    }
+    if (rule.modules && (!record.module || !rule.modules.includes(record.module))) {
+        return false;
+    }
+    if (rule.services && (!record.service || !rule.services.includes(record.service))) {
+        return false;
+    }
+    return true;
+}
+
+export interface CustomLogInterceptorOptions {
+    readonly name?: string | undefined;
+    readonly match?: LogInterceptorMatcher | undefined;
+}
+
+/**
+ * Convenience factory for building custom `LogInterceptor` objects.
+ */
+export function createLogInterceptor(
+    onLog: (record: LogRecord) => LogRecord | false | void,
+    options: CustomLogInterceptorOptions = {},
+): LogInterceptor {
+    return {
+        ...(options.name !== undefined ? { name: options.name } : {}),
+        ...(options.match !== undefined ? { match: options.match } : {}),
+        onLog,
+    };
+}
+
 /**
  * Runtime-agnostic structured logger implementation shared by Node.js and browser entrypoints.
  */
@@ -151,6 +202,29 @@ export class CoLogger implements Logger {
 
     silence(): void {
         this.runtime.level = "silent";
+    }
+
+    use(interceptor: LogInterceptor): LogInterceptorDisposer {
+        this.runtime.interceptors.push(interceptor);
+        return () => {
+            this.removeInterceptor(interceptor);
+        };
+    }
+
+    removeInterceptor(target: LogInterceptor | string): boolean {
+        const index =
+            typeof target === "string"
+                ? this.runtime.interceptors.findIndex((item) => item.name === target)
+                : this.runtime.interceptors.indexOf(target);
+        if (index === -1) {
+            return false;
+        }
+        this.runtime.interceptors.splice(index, 1);
+        return true;
+    }
+
+    getInterceptors(): readonly LogInterceptor[] {
+        return [...this.runtime.interceptors];
     }
 
     trace(message: string, context?: LogMeta): void;
@@ -327,23 +401,125 @@ export class CoLogger implements Logger {
             ...(serializedError !== undefined ? { error: serializedError } : {}),
         };
 
+        let currentRecord: LogRecord = record;
+
+        for (const interceptor of this.runtime.interceptors) {
+            if (!matchesLogInterceptor(interceptor, currentRecord)) {
+                continue;
+            }
+            try {
+                const decision = interceptor.onLog(currentRecord);
+                if (decision === false) {
+                    return;
+                }
+                if (decision && typeof decision === "object") {
+                    currentRecord = decision;
+                }
+            } catch (interceptorErr) {
+                this.runtime.onTransportError(
+                    interceptorErr,
+                    interceptor.name ?? "unnamed-interceptor",
+                );
+            }
+        }
+
         const formattedCache = new Map<LogFormatter, string>();
 
         for (const transport of this.runtime.transports) {
-            if (transport.minLevel !== undefined && !shouldLog(level, transport.minLevel)) {
+            if (
+                transport.minLevel !== undefined &&
+                !shouldLog(currentRecord.level, transport.minLevel)
+            ) {
                 continue;
             }
             const formatter = resolveFormatter(transport.format, this.runtime);
             let formatted = formattedCache.get(formatter);
             if (formatted === undefined) {
-                formatted = formatter.format(record);
+                formatted = formatter.format(currentRecord);
                 formattedCache.set(formatter, formatted);
             }
             try {
-                transport.write(record, formatted);
+                transport.write(currentRecord, formatted);
             } catch (transportErr) {
                 this.runtime.onTransportError(transportErr, transport.name ?? "unnamed-transport");
             }
         }
     }
+}
+
+/**
+ * Creates a stable `Logger` proxy that always delegates dynamically to the active global logger.
+ * Even `.child(...)` loggers created at module top-level BEFORE `configureLogger(...)` runs
+ * automatically pick up the newly configured service, level, transports, and interceptors.
+ */
+export function createGlobalLoggerProxy(
+    getActive: () => Logger,
+    childBindings?: LogMeta & { readonly module?: string; readonly service?: string },
+): Logger {
+    const resolveTarget = (): Logger => {
+        const active = getActive();
+        return childBindings ? active.child(childBindings) : active;
+    };
+
+    const callLevel = (
+        lvl: LogLevel,
+        first: string | LogMeta | Error,
+        second?: LogMeta | string,
+    ): void => {
+        const target = resolveTarget();
+        if (first instanceof Error) {
+            target[lvl](first, typeof second === "string" ? second : undefined);
+        } else if (typeof first === "string") {
+            target[lvl](first, second as LogMeta | undefined);
+        } else {
+            target[lvl](first, typeof second === "string" ? second : "");
+        }
+    };
+
+    return {
+        get level() {
+            return resolveTarget().level;
+        },
+        get service() {
+            return resolveTarget().service;
+        },
+        get module() {
+            return resolveTarget().module;
+        },
+        get environment() {
+            return resolveTarget().environment;
+        },
+        isLevelEnabled: (level) => resolveTarget().isLevelEnabled(level),
+        setLevel: (level) => getActive().setLevel(level),
+        setTransports: (transports) => getActive().setTransports(transports),
+        silence: () => getActive().silence(),
+        use: (interceptor) => getActive().use(interceptor),
+        removeInterceptor: (target) => getActive().removeInterceptor(target),
+        getInterceptors: () => getActive().getInterceptors(),
+        trace(first: string | LogMeta | Error, second?: LogMeta | string) {
+            callLevel("trace", first, second);
+        },
+        debug(first: string | LogMeta | Error, second?: LogMeta | string) {
+            callLevel("debug", first, second);
+        },
+        info(first: string | LogMeta | Error, second?: LogMeta | string) {
+            callLevel("info", first, second);
+        },
+        warn(first: string | LogMeta | Error, second?: LogMeta | string) {
+            callLevel("warn", first, second);
+        },
+        error(first: string | LogMeta | Error, second?: LogMeta | string) {
+            callLevel("error", first, second);
+        },
+        fatal(first: string | LogMeta | Error, second?: LogMeta | string) {
+            callLevel("fatal", first, second);
+        },
+        child: (nextBindings) =>
+            createGlobalLoggerProxy(
+                getActive,
+                childBindings ? { ...childBindings, ...nextBindings } : { ...nextBindings },
+            ),
+        flush: () => getActive().flush(),
+        close: () => getActive().close(),
+    };
 }

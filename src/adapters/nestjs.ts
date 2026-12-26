@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
+import { logger as defaultLogger } from "../core/logger.js";
 import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { LogContext, Logger, LogLevel, LogMeta } from "../types.js";
@@ -54,7 +55,7 @@ function formatMessage(message: unknown): string {
 export class NestLoggerAdapter implements NestLoggerServiceLike {
     private readonly logger: Logger;
 
-    constructor(logger: Logger) {
+    constructor(logger: Logger = defaultLogger) {
         this.logger = logger;
     }
 
@@ -204,7 +205,7 @@ export class NestLoggerAdapter implements NestLoggerServiceLike {
     }
 }
 
-export function createNestLogger(logger: Logger): NestLoggerAdapter {
+export function createNestLogger(logger: Logger = defaultLogger): NestLoggerAdapter {
     return new NestLoggerAdapter(logger);
 }
 
@@ -225,7 +226,7 @@ export interface NestHttpResponseLike {
 }
 
 export interface NestMiddlewareOptions {
-    readonly logger: Logger;
+    readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
     readonly extractContext?: (req: NestHttpRequestLike) => LogContext;
@@ -236,8 +237,9 @@ export interface NestMiddlewareOptions {
  * binding correlation context and logging completed HTTP requests with Temporal latency.
  */
 export function createNestLoggerMiddleware(
-    options: NestMiddlewareOptions,
+    options: NestMiddlewareOptions = {},
 ): (req: NestHttpRequestLike, res: NestHttpResponseLike, next: () => void) => void {
+    const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
     const redactor = createRedactor({ redactUrls: true });
@@ -262,7 +264,7 @@ export function createNestLoggerMiddleware(
                 const durationMs = elapsedMsSince(startedAt);
                 const level: LogLevel =
                     statusCode >= 500 ? "error" : statusCode >= 400 ? "warn" : "info";
-                options.logger[level](`${method} ${path}`, {
+                targetLogger[level](`${method} ${path}`, {
                     method,
                     path,
                     statusCode,

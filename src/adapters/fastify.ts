@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
+import { logger as defaultLogger } from "../core/logger.js";
 import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { LogContext, Logger, LogLevel } from "../types.js";
@@ -41,7 +42,7 @@ export interface FastifyInstanceLike {
 }
 
 export interface FastifyLoggerPluginOptions {
-    readonly logger: Logger;
+    readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
     readonly skip?: (request: FastifyRequestLike) => boolean;
@@ -53,8 +54,9 @@ export interface FastifyLoggerPluginOptions {
  */
 export function registerFastifyLoggerHooks(
     fastify: FastifyInstanceLike,
-    options: FastifyLoggerPluginOptions,
+    options: FastifyLoggerPluginOptions = {},
 ): void {
+    const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
     const redactor = createRedactor({ redactUrls: true });
@@ -81,7 +83,7 @@ export function registerFastifyLoggerHooks(
             const path = redactor.sanitizeUrl(request.url);
             const level: LogLevel =
                 reply.statusCode >= 500 ? "error" : reply.statusCode >= 400 ? "warn" : "info";
-            options.logger[level](`${request.method} ${path}`, {
+            targetLogger[level](`${request.method} ${path}`, {
                 method: request.method,
                 path,
                 statusCode: reply.statusCode,
@@ -93,7 +95,7 @@ export function registerFastifyLoggerHooks(
 
     fastify.addHook("onError", (request, _reply, error, done) => {
         const path = redactor.sanitizeUrl(request.url);
-        options.logger.error(`Unhandled Fastify error in ${request.method} ${path}`, {
+        targetLogger.error(`Unhandled Fastify error in ${request.method} ${path}`, {
             method: request.method,
             path,
             err: error,

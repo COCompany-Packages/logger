@@ -3,7 +3,14 @@
  * Web Workers, SSR, and Angular >= 22 applications.
  */
 import { ENVIRONMENT_PRESETS } from "../config/env.js";
-import { CoLogger, type SharedRuntime } from "../core/co-logger.js";
+import {
+    CoLogger,
+    createGlobalLoggerProxy,
+    createLogInterceptor,
+    matchesLogInterceptor,
+    type CustomLogInterceptorOptions,
+    type SharedRuntime,
+} from "../core/co-logger.js";
 import { createJsonFormatter } from "../formatters/json.js";
 import { createPrettyFormatter } from "../formatters/pretty.js";
 import { createRedactor } from "../security/redactor.js";
@@ -16,6 +23,9 @@ import type {
     LogFormatter,
     Logger,
     LoggerConfig,
+    LogInterceptor,
+    LogInterceptorDisposer,
+    LogInterceptorMatcher,
     LogLevel,
     LogLevelWithSilent,
     LogMeta,
@@ -81,6 +91,7 @@ export function createBrowserLogger(config: BrowserLoggerConfig = {}): Logger {
         redactor: createRedactor(config.redaction),
         serialization: resolveSerializationOptions(config.serialization, envPreset.includeStack),
         transports,
+        interceptors: [...(config.interceptors ?? [])],
         contextStore: config.contextStore === false ? undefined : config.contextStore,
         clock: config.clock ?? (() => Temporal.Now.instant()),
         onTransportError: config.onTransportError ?? (() => undefined),
@@ -95,6 +106,7 @@ export function createBrowserLogger(config: BrowserLoggerConfig = {}): Logger {
 }
 
 let defaultBrowserLogger: Logger | null = null;
+let defaultBrowserLoggerConfigured = false;
 
 /**
  * Returns the shared browser logger instance (configurable or silenciable externally).
@@ -107,14 +119,30 @@ export function getDefaultBrowserLogger(): Logger {
 }
 
 /**
- * Configures or replaces the shared browser logger instance.
+ * Configures or replaces the shared browser logger instance (including transports and interceptors).
  */
 export function configureDefaultBrowserLogger(config: BrowserLoggerConfig | Logger): Logger {
     defaultBrowserLogger =
         typeof (config as Logger).info === "function"
             ? (config as Logger)
             : createBrowserLogger(config as BrowserLoggerConfig);
+    defaultBrowserLoggerConfigured = true;
     return defaultBrowserLogger;
+}
+
+/**
+ * Returns `true` when `configureBrowserLogger(...)` / `configureDefaultBrowserLogger(...)` was called.
+ */
+export function isBrowserLoggerConfigured(): boolean {
+    return defaultBrowserLoggerConfigured;
+}
+
+/**
+ * Clears the shared browser logger instance (useful for tests).
+ */
+export function resetDefaultBrowserLogger(): void {
+    defaultBrowserLogger = null;
+    defaultBrowserLoggerConfigured = false;
 }
 
 /**
@@ -124,21 +152,38 @@ export function silenceDefaultBrowserLogger(): void {
     getDefaultBrowserLogger().silence();
 }
 
+export const configureBrowserLogger = configureDefaultBrowserLogger;
+export const getBrowserLogger = getDefaultBrowserLogger;
+export const resetBrowserLogger = resetDefaultBrowserLogger;
+export const silenceBrowserLogger = silenceDefaultBrowserLogger;
+
+/**
+ * Stable global browser `Logger` singleton facade (also aliased as `logger` on `@co-company/logger/browser`).
+ */
+export const browserLogger: Logger = createGlobalLoggerProxy(() => getDefaultBrowserLogger());
+export const logger: Logger = browserLogger;
+
 export {
     BrowserConsoleTransport,
     CallbackTransport,
     CoLogger,
     createJsonFormatter,
+    createLogInterceptor,
     createPrettyFormatter,
     createRedactor,
+    matchesLogInterceptor,
     MemoryTransport,
     type BrowserConsoleSink,
     type BrowserConsoleTransportOptions,
     type CallbackTransportOptions,
+    type CustomLogInterceptorOptions,
     type LogEnvironment,
     type LogFormatter,
     type Logger,
     type LoggerConfig,
+    type LogInterceptor,
+    type LogInterceptorDisposer,
+    type LogInterceptorMatcher,
     type LogLevel,
     type LogLevelWithSilent,
     type LogMeta,

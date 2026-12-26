@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
+import { logger as defaultLogger } from "../core/logger.js";
 import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { Logger, LogLevel } from "../types.js";
@@ -23,7 +24,7 @@ export interface HonoContextLike {
 export type HonoNext = () => Promise<void>;
 
 export interface HonoLoggerMiddlewareOptions {
-    readonly logger: Logger;
+    readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
     readonly skip?: (c: HonoContextLike) => boolean;
@@ -34,8 +35,9 @@ export interface HonoLoggerMiddlewareOptions {
  * and logging structured HTTP requests and errors.
  */
 export function createHonoLoggerMiddleware(
-    options: HonoLoggerMiddlewareOptions,
+    options: HonoLoggerMiddlewareOptions = {},
 ): (c: HonoContextLike, next: HonoNext) => Promise<void> {
+    const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
     const redactor = createRedactor({ redactUrls: true });
@@ -56,7 +58,7 @@ export function createHonoLoggerMiddleware(
                     const durationMs = elapsedMsSince(startedAt);
                     const level: LogLevel =
                         statusCode >= 500 ? "error" : statusCode >= 400 ? "warn" : "info";
-                    options.logger[level](`${c.req.method} ${safePath}`, {
+                    targetLogger[level](`${c.req.method} ${safePath}`, {
                         method: c.req.method,
                         path: safePath,
                         statusCode,
@@ -65,7 +67,7 @@ export function createHonoLoggerMiddleware(
                 }
             } catch (err) {
                 const durationMs = elapsedMsSince(startedAt);
-                options.logger.error(`Unhandled Hono error in ${c.req.method} ${safePath}`, {
+                targetLogger.error(`Unhandled Hono error in ${c.req.method} ${safePath}`, {
                     method: c.req.method,
                     path: safePath,
                     durationMs,

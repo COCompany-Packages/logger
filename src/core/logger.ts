@@ -12,9 +12,21 @@ import type {
     LoggerConfig,
     LogTransport,
 } from "../types.js";
-import { CoLogger, type SharedRuntime } from "./co-logger.js";
+import {
+    CoLogger,
+    createGlobalLoggerProxy,
+    createLogInterceptor,
+    matchesLogInterceptor,
+    type CustomLogInterceptorOptions,
+    type SharedRuntime,
+} from "./co-logger.js";
 
-export { CoLogger };
+export {
+    CoLogger,
+    createLogInterceptor,
+    matchesLogInterceptor,
+    type CustomLogInterceptorOptions,
+};
 
 export function createLogger(config: LoggerConfig = {}): Logger {
     const resolved = resolveConfigFromEnv(config);
@@ -59,6 +71,7 @@ export function createLogger(config: LoggerConfig = {}): Logger {
         redactor: createRedactor(resolved.redaction),
         serialization: resolveSerializationOptions(resolved.serialization, envPreset.includeStack),
         transports,
+        interceptors: [...(resolved.interceptors ?? [])],
         contextStore,
         clock: resolved.clock ?? (() => Temporal.Now.instant()),
         onTransportError:
@@ -79,6 +92,7 @@ export function createLogger(config: LoggerConfig = {}): Logger {
 }
 
 let defaultLoggerInstance: Logger | null = null;
+let defaultLoggerConfigured = false;
 
 /**
  * Returns the process-wide default Node.js logger (lazily initialized).
@@ -91,14 +105,31 @@ export function getDefaultLogger(): Logger {
 }
 
 /**
- * Replaces or reconfigures the process-wide default logger (level, transports, service, etc.).
+ * Replaces or reconfigures the process-wide default logger (level, transports,
+ * interceptors, service, redaction, etc.).
  */
 export function configureDefaultLogger(config: LoggerConfig | Logger): Logger {
     defaultLoggerInstance =
         typeof (config as Logger).info === "function"
             ? (config as Logger)
             : createLogger(config as LoggerConfig);
+    defaultLoggerConfigured = true;
     return defaultLoggerInstance;
+}
+
+/**
+ * Returns `true` when `configureLogger(...)` / `configureDefaultLogger(...)` has been called.
+ */
+export function isLoggerConfigured(): boolean {
+    return defaultLoggerConfigured;
+}
+
+/**
+ * Clears the global logger instance (useful for isolated unit tests).
+ */
+export function resetDefaultLogger(): void {
+    defaultLoggerInstance = null;
+    defaultLoggerConfigured = false;
 }
 
 /**
@@ -107,3 +138,20 @@ export function configureDefaultLogger(config: LoggerConfig | Logger): Logger {
 export function silenceDefaultLogger(): void {
     getDefaultLogger().silence();
 }
+
+/** Symmetrical alias of `configureDefaultLogger`. */
+export const configureLogger = configureDefaultLogger;
+/** Symmetrical alias of `getDefaultLogger`. */
+export const getLogger = getDefaultLogger;
+/** Symmetrical alias of `resetDefaultLogger`. */
+export const resetLogger = resetDefaultLogger;
+/** Symmetrical alias of `silenceDefaultLogger`. */
+export const silenceLogger = silenceDefaultLogger;
+
+/**
+ * Stable process-wide global `Logger` singleton facade.
+ *
+ * Safe to import at module top-level (including `logger.child({ module: '...' })`) even before
+ * `configureLogger(...)` runs in `root.ts`: every call dynamically uses the configured global logger.
+ */
+export const logger: Logger = createGlobalLoggerProxy(() => getDefaultLogger());

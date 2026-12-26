@@ -64,10 +64,19 @@ new CoLogger(runtime, options?)
 | `setLevel(level)` | `(level: LogLevelWithSilent) => void` | — | Cambia el nivel de emisión en el `runtime` compartido. |
 | `setTransports(transports)` | `(transports: readonly LogTransport[]) => void` | — | Sustituye la lista de transportes activos haciendo copia defensiva. |
 | `silence()` | `() => void` | — | Pone `runtime.level = "silent"`. |
+| `use(interceptor)` | `(interceptor: LogInterceptor) => LogInterceptorDisposer` | — | Registra un interceptor dinámico (`onLog(record) => LogRecord \| false \| void`) y devuelve una función `eject()` para removerlo. |
+| `removeInterceptor(target)` / `getInterceptors()` | `(target: LogInterceptor \| string) => boolean` / `() => readonly LogInterceptor[]` | — | Elimina por referencia/nombre o inspecciona los interceptores activos. |
 | `trace` / `debug` / `info` / `warn` / `error` / `fatal` | `(msg, ctx?) \| (ctx, msg) \| (err, msg?)` | — | Emite un registro en el nivel indicado si está habilitado. |
 | `child(bindings)` | `(bindings: LogMeta & { module?: string; service?: string }) => Logger` | — | Crea un nuevo `CoLogger` con el mismo `runtime`, combinando `bindings` y permitiendo sobrescribir `service` y/o `module`. |
 | `flush()` | `() => Promise<void>` | — | Ejecuta `transport.flush()` en paralelo (`Promise.allSettled`) en los transportes que lo soporten. |
 | `close()` | `() => Promise<void>` | — | Ejecuta `flush()` y luego `transport.close()` en paralelo en todos los transportes. |
+
+### Singleton global (`logger`, `configureLogger`, `getLogger`, `isLoggerConfigured`, `resetLogger`, `createLogInterceptor`)
+
+Además de `configureDefaultLogger` / `getDefaultLogger` / `silenceDefaultLogger`, `logger.ts` exporta:
+- **`logger`**: proxy singleton estable seguro para importar en cualquier archivo (incluso `logger.child({ module })` a nivel de módulo antes de ejecutar `configureLogger(...)` en `root.ts`).
+- **`configureLogger(config)`**, **`getLogger()`**, **`isLoggerConfigured()`**, **`resetLogger()`** y **`silenceLogger()`**.
+- **`createLogInterceptor(onLog, options?)`**: fábrica para enriquecer, transformar o descartar (`return false`) registros antes de formatearlos y enviarlos a los transportes.
 
 ---
 

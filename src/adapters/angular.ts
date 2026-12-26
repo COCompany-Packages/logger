@@ -4,7 +4,9 @@
  * coupling to `@angular/core`).
  */
 import {
+    browserLogger,
     createBrowserLogger,
+    isBrowserLoggerConfigured,
     type BrowserLoggerConfig,
     type Logger,
 } from "../browser/index.js";
@@ -36,6 +38,10 @@ export function createAngularLogger(options: AngularLoggerOptions = {}): Logger 
     if (options.instance) {
         return options.instance;
     }
+    const hasCustomOptions = Object.keys(options).length > 0;
+    if (!hasCustomOptions && isBrowserLoggerConfigured()) {
+        return browserLogger;
+    }
     return createBrowserLogger({
         service: "angular-app",
         ...options,
@@ -54,13 +60,25 @@ export function provideCoLogger(
 }
 
 export {
+    browserLogger,
     BrowserConsoleTransport,
     CallbackTransport,
-    MemoryTransport,
-    createBrowserLogger,
+    configureBrowserLogger,
     configureDefaultBrowserLogger,
+    createBrowserLogger,
+    createLogInterceptor,
+    getBrowserLogger,
     getDefaultBrowserLogger,
+    isBrowserLoggerConfigured,
+    logger,
+    MemoryTransport,
+    resetBrowserLogger,
+    resetDefaultBrowserLogger,
+    silenceBrowserLogger,
     silenceDefaultBrowserLogger,
     type BrowserLoggerConfig,
+    type LogInterceptor,
+    type LogInterceptorDisposer,
+    type LogInterceptorMatcher,
     type Logger,
 } from "../browser/index.js";
