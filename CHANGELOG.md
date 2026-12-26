@@ -6,6 +6,18 @@ All automated npm releases and changes for `@co-company/logger` are recorded in 
 
 <!-- releases -->
 
+## [v1.3.0] - 2026-12-26
+
+- **npm package:** [`@co-company/logger@1.3.0`](https://www.npmjs.com/package/@co-company/logger/v/1.3.0)
+- **Published at (UTC):** `2026-12-26T20:49:33.472447998Z`
+- **Release type:** `minor` | **Pipeline:** GitHub Actions | **Commit:** `dd186fc`
+
+### Features
+- feat: logger global object, interceptors add and adapters update (`003e473`)
+
+### Maintenance & Other Changes
+- Merge branch 'main' of https://github.com/COCompany-Packages/logger (`dd186fc`)
+
 ## [v1.2.1] - 2026-12-24
 
 - **npm package:** [`@co-company/logger@1.2.1`](https://www.npmjs.com/package/@co-company/logger/v/1.2.1)
