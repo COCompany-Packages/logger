@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
-import { createLogger, MemoryTransport } from "../dist/esm/index.js";
+import { createLogger, MemoryTransport, safeJsonStringify } from "../dist/esm/index.js";
 
 describe("Security Redaction & Safe Serialization", () => {
     it("redacts sensitive keys recursively across nested objects, arrays, Maps, and headers", () => {
@@ -165,5 +165,32 @@ describe("Security Redaction & Safe Serialization", () => {
         assert.equal(ctx.token, "public-id-allowed");
         assert.equal(ctx.documentId, "***7890");
         assert.equal(ctx.password, "[REDACTED]");
+    });
+
+    it("handles shared non-circular refs, single-token URL creds, fragment preservation, and sanitized top-level context fields", () => {
+        const shared = { ok: true };
+        const serialized = safeJsonStringify({ a: shared, b: shared, big: 42n });
+        assert.equal(serialized, '{"a":{"ok":true},"b":{"ok":true},"big":"42n"}');
+
+        const memory = new MemoryTransport();
+        const logger = createLogger({
+            level: "info",
+            format: "json",
+            transports: [memory],
+        });
+
+        logger.info("Visit https://ghp_supersecret@github.com/org/repo?token=abc#readme", {
+            correlationId: "corr-1\nINJECTED\x1b[31m",
+            requestId: "req-1\r\nLINE",
+        });
+
+        const rec = memory.records[0];
+        assert.ok(rec);
+        assert.ok(!rec.message.includes("ghp_supersecret"));
+        assert.ok(rec.message.includes("[REDACTED]@github.com"));
+        assert.ok(rec.message.includes("token=[REDACTED]#readme"));
+        assert.ok(!rec.correlationId?.includes("\n"));
+        assert.ok(!rec.correlationId?.includes("\x1b[31m"));
+        assert.ok(!rec.requestId?.includes("\n"));
     });
 });

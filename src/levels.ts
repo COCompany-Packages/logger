@@ -65,11 +65,11 @@ export function parseLogLevel(raw: string | undefined, fallback: LogLevelWithSil
         return fallback;
     }
     const normalized = raw.trim().toLowerCase();
-    return LEVEL_ALIASES[normalized] ?? fallback;
+    return Object.hasOwn(LEVEL_ALIASES, normalized) ? LEVEL_ALIASES[normalized]! : fallback;
 }
 
 export function isValidLogLevel(raw: string): raw is LogLevelWithSilent {
-    return raw.trim().toLowerCase() in LEVEL_ALIASES;
+    return Object.hasOwn(LEVEL_ALIASES, raw.trim().toLowerCase());
 }
 
 export function shouldLog(messageLevel: LogLevel, minLevel: LogLevelWithSilent): boolean {

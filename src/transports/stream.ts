@@ -3,7 +3,8 @@ import type { LogFormatter, LogLevelWithSilent, LogOutputFormat, LogRecord, LogT
 
 export interface StreamTransportOptions {
     readonly name?: string;
-    readonly stream: Pick<Writable, "write"> & Partial<Pick<Writable, "end">>;
+    readonly stream: Pick<Writable, "write"> &
+        Partial<Pick<Writable, "end" | "once" | "off" | "destroyed" | "writableEnded">>;
     readonly minLevel?: LogLevelWithSilent;
     readonly format?: LogOutputFormat | LogFormatter;
     readonly closeStreamOnClose?: boolean;
@@ -13,7 +14,7 @@ export class StreamTransport implements LogTransport {
     readonly name: string;
     readonly minLevel?: LogLevelWithSilent;
     readonly format?: LogOutputFormat | LogFormatter;
-    private readonly stream: Pick<Writable, "write"> & Partial<Pick<Writable, "end">>;
+    private readonly stream: StreamTransportOptions["stream"];
     private readonly closeStreamOnClose: boolean;
 
     constructor(options: StreamTransportOptions) {
@@ -30,10 +31,41 @@ export class StreamTransport implements LogTransport {
     }
 
     async close(): Promise<void> {
-        if (this.closeStreamOnClose && typeof this.stream.end === "function") {
-            await new Promise<void>((resolve) => {
-                this.stream.end?.(() => resolve());
-            });
+        if (!this.closeStreamOnClose || typeof this.stream.end !== "function") {
+            return;
         }
+        if (this.stream.destroyed || this.stream.writableEnded) {
+            return;
+        }
+        await new Promise<void>((resolve, reject) => {
+            let settled = false;
+            const cleanup = (): void => {
+                this.stream.off?.("error", onError);
+                this.stream.off?.("close", onClose);
+            };
+            const finish = (err?: unknown): void => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                cleanup();
+                if (err !== undefined) {
+                    reject(err);
+                } else {
+                    resolve();
+                }
+            };
+            const onError = (err: unknown): void => finish(err);
+            const onClose = (): void => finish();
+
+            this.stream.once?.("error", onError);
+            this.stream.once?.("close", onClose);
+
+            try {
+                this.stream.end?.(() => finish());
+            } catch (err) {
+                finish(err);
+            }
+        });
     }
 }

@@ -116,7 +116,7 @@ const SENSITIVE_QUERY_PARAMS: ReadonlySet<string> = new Set([
 const BEARER_PATTERN = /\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const JWT_PATTERN = /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g;
 const CONNECTION_URL_CREDENTIALS_PATTERN =
-    /\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?|https?|rtmps?|rtsps?):\/\/)([^:/@\s]+):([^@\s/]+)@/gi;
+    /\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqps?|https?|rtmps?|rtsps?):\/\/)(?:([^:/@\s]+):([^@\s/]+)|([^:/@\s]+))@/gi;
 const PRIVATE_KEY_BLOCK_PATTERN =
     /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 const EMAIL_PATTERN = /\b([A-Za-z0-9._%+-]{1,64})@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/g;
@@ -197,7 +197,18 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
         if (!enabled || !redactUrls) {
             return input;
         }
-        let result = input.replace(CONNECTION_URL_CREDENTIALS_PATTERN, `$1$2:${replacement}@`);
+        const redactUrlCredentials = (source: string): string =>
+            source.replace(
+                CONNECTION_URL_CREDENTIALS_PATTERN,
+                (_match, scheme: string, user?: string, _pass?: string, singleToken?: string) => {
+                    if (singleToken !== undefined) {
+                        return `${scheme}${replacement}@`;
+                    }
+                    return `${scheme}${user}:${replacement}@`;
+                },
+            );
+
+        let result = redactUrlCredentials(input);
         const qIndex = result.indexOf("?");
         if (qIndex !== -1) {
             const base = result.slice(0, qIndex);
@@ -233,10 +244,18 @@ export function createRedactor(options: RedactionOptions = {}): Redactor {
             output = output.replace(BEARER_PATTERN, `$1 ${replacement}`);
             output = output.replace(JWT_PATTERN, replacement);
             if (redactUrls) {
-                output = output.replace(CONNECTION_URL_CREDENTIALS_PATTERN, `$1$2:${replacement}@`);
-                // Sanitize sensitive query params embedded in paths or URLs (e.g. GET /live/123?token=abc)
+                output = output.replace(
+                    CONNECTION_URL_CREDENTIALS_PATTERN,
+                    (_match, scheme: string, user?: string, _pass?: string, singleToken?: string) => {
+                        if (singleToken !== undefined) {
+                            return `${scheme}${replacement}@`;
+                        }
+                        return `${scheme}${user}:${replacement}@`;
+                    },
+                );
+                // Sanitize sensitive query params embedded in paths or URLs (e.g. GET /live/123?token=abc#hash)
                 if (output.includes("?") && output.includes("=")) {
-                    output = output.replace(/\?([^\s"'`]+)/g, (_match, queryPart: string) => {
+                    output = output.replace(/\?([^\s"'`#]+)/g, (_match, queryPart: string) => {
                         return `?${sanitizeQueryString(queryPart)}`;
                     });
                 }

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
 import { logger as defaultLogger } from "../core/logger.js";
-import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { Logger, LogLevel } from "../types.js";
+import { resolveAdapterRedactor, sanitizeCorrelationId } from "./shared.js";
 
 /**
  * Structural Koa Context interface (zero runtime Koa dependency).
@@ -23,6 +23,7 @@ export interface KoaLoggerMiddlewareOptions {
     readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
+    readonly validateUuid?: boolean;
     readonly skip?: (ctx: KoaContextLike) => boolean;
 }
 
@@ -36,12 +37,14 @@ export function createKoaLoggerMiddleware(
     const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
-    const redactor = createRedactor({ redactUrls: true });
+    const redactor = resolveAdapterRedactor(targetLogger, true);
 
     return async (ctx, next) => {
         const raw = ctx.headers[headerName];
-        const incoming = typeof raw === "string" ? raw.trim() : Array.isArray(raw) ? raw[0]?.trim() : undefined;
-        const correlationId = incoming || randomUUID();
+        const rawStr = typeof raw === "string" ? raw : Array.isArray(raw) ? raw[0] : undefined;
+        const correlationId =
+            sanitizeCorrelationId(rawStr, { validateUuid: options.validateUuid ?? false }) ??
+            randomUUID();
         ctx.set(headerName, correlationId);
 
         const startedAt = Temporal.Now.instant();

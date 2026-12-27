@@ -26,18 +26,24 @@ export class MemoryTransport implements LogTransport {
         this.name = options.name ?? "memory";
         if (options.minLevel !== undefined) this.minLevel = options.minLevel;
         if (options.format !== undefined) this.format = options.format;
-        this.maxEntries = options.maxEntries ?? 1000;
+        this.maxEntries =
+            options.maxEntries !== undefined && Number.isFinite(options.maxEntries)
+                ? Math.max(0, Math.floor(options.maxEntries))
+                : 1000;
     }
 
     write(record: LogRecord, formatted: string): void {
-        if (this.buffer.length >= this.maxEntries) {
+        if (this.maxEntries === 0) {
+            return;
+        }
+        while (this.buffer.length >= this.maxEntries) {
             this.buffer.shift();
         }
         this.buffer.push({ record, formatted });
     }
 
     get entries(): readonly MemoryLogEntry[] {
-        return this.buffer;
+        return [...this.buffer];
     }
 
     get records(): readonly LogRecord[] {

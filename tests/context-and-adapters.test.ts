@@ -122,6 +122,23 @@ describe("AsyncLocalStorage Context & Framework Adapters", () => {
         assert.equal(errRec?.level, "error");
         assert.equal(errRec?.error?.message, "Unexpected crash");
         assert.equal(errRec?.correlationId, "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+
+        // Aborted request emitting "close" without writableEnded=true should still log once
+        memory.clear();
+        let closeListener: (() => void) | undefined;
+        const abortedRes = {
+            statusCode: 499,
+            writableEnded: false,
+            on(event: "finish" | "close", cb: () => void) {
+                if (event === "close") closeListener = cb;
+            },
+        };
+        httpMw(req, abortedRes, () => {
+            closeListener?.();
+            closeListener?.();
+        });
+        assert.equal(memory.records.length, 1);
+        assert.equal(memory.records[0]?.context?.statusCode, 499);
     });
 
     it("integrates with NestJS via NestLoggerAdapter without requiring @nestjs/common", () => {

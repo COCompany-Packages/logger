@@ -92,7 +92,7 @@ function parseOptionalJsonPreset(raw: string | undefined): JsonSchemaPreset | un
 }
 
 function parseOptionalColorMode(env: Record<string, string | undefined>): ColorMode | undefined {
-    if (env.NO_COLOR !== undefined) {
+    if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") {
         return false;
     }
     const raw = env.LOG_COLORS?.trim().toLowerCase();

@@ -15,7 +15,6 @@ export class FileTransport implements LogTransport {
     readonly minLevel?: LogLevelWithSilent;
     readonly format?: LogOutputFormat | LogFormatter;
     protected readonly filePath: string;
-    private directoryReady = false;
     private readonly ensureDirectory: boolean;
 
     constructor(options: FileTransportOptions) {
@@ -27,14 +26,13 @@ export class FileTransport implements LogTransport {
     }
 
     protected prepareDirectory(): void {
-        if (this.directoryReady || !this.ensureDirectory) {
+        if (!this.ensureDirectory) {
             return;
         }
         const dir = dirname(this.filePath);
         if (!existsSync(dir)) {
             mkdirSync(dir, { recursive: true });
         }
-        this.directoryReady = true;
     }
 
     write(_record: LogRecord, formatted: string): void {
@@ -60,8 +58,16 @@ export class RotatingFileTransport extends FileTransport {
 
     constructor(options: RotatingFileTransportOptions) {
         super({ ...options, name: options.name ?? "rotating-file" });
-        this.maxSizeBytes = options.maxSizeBytes ?? 10 * 1024 * 1024;
-        this.maxFiles = Math.max(1, options.maxFiles ?? 5);
+        this.maxSizeBytes =
+            options.maxSizeBytes !== undefined &&
+            Number.isFinite(options.maxSizeBytes) &&
+            options.maxSizeBytes > 0
+                ? Math.floor(options.maxSizeBytes)
+                : 10 * 1024 * 1024;
+        this.maxFiles =
+            options.maxFiles !== undefined && Number.isFinite(options.maxFiles)
+                ? Math.max(1, Math.floor(options.maxFiles))
+                : 5;
     }
 
     private rotateIfNeeded(incomingBytes: number): void {

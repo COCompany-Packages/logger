@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import {
     createLogger,
+    isValidLogLevel,
     MemoryTransport,
+    parseLogLevel,
     resolveConfigFromEnv,
     resolveEnvironment,
 } from "../dist/esm/index.js";
@@ -173,5 +175,15 @@ describe("Core Logger & Levels", () => {
         assert.equal(envOverride.format, "pretty");
         assert.equal(envOverride.service, "media-server");
         assert.equal(envOverride.colors, false);
+
+        // NO_COLOR="" must not disable color per no-color.org
+        const emptyNoColor = resolveConfigFromEnv({}, { NODE_ENV: "production", NO_COLOR: "", LOG_COLORS: "true" });
+        assert.equal(emptyNoColor.colors, true);
+
+        // Prototype keys must not match level aliases
+        assert.equal(isValidLogLevel("toString"), false);
+        assert.equal(isValidLogLevel("constructor"), false);
+        assert.equal(parseLogLevel("constructor", "info"), "info");
+        assert.equal(parseLogLevel("warning", "info"), "warn");
     });
 });

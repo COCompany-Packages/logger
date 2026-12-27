@@ -116,5 +116,23 @@ describe("@co-company/logger — Fastify, Koa, Hono, and NestJS HTTP Adapters", 
         assert.equal(memory.records[0]?.correlationId, "koa-1");
         assert.equal(memory.records[1]?.correlationId, "hono-1");
         assert.ok(memory.records[1]?.message.includes("token=[REDACTED]"));
+
+        // Unsafe correlation headers with CR/LF must be replaced with a generated safe ID
+        const injectedHeaders: Record<string, string> = {};
+        await koaMw(
+            {
+                method: "GET",
+                url: "/safe",
+                status: 200,
+                headers: { "x-correlation-id": "bad\r\nid\nforged" },
+                set: (k, v) => {
+                    injectedHeaders[k] = v;
+                },
+            },
+            async () => undefined,
+        );
+        assert.ok(injectedHeaders["x-correlation-id"]);
+        assert.ok(!injectedHeaders["x-correlation-id"]?.includes("\n"));
+        assert.notEqual(injectedHeaders["x-correlation-id"], "bad\r\nid\nforged");
     });
 });

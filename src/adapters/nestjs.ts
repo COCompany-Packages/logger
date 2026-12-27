@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
 import { logger as defaultLogger } from "../core/logger.js";
-import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { LogContext, Logger, LogLevel, LogMeta } from "../types.js";
+import {
+    attachFinishOrCloseListener,
+    resolveAdapterRedactor,
+    sanitizeCorrelationId,
+} from "./shared.js";
 
 export type NestLogLevel = "log" | "error" | "warn" | "debug" | "verbose" | "fatal";
 
@@ -220,15 +224,17 @@ export interface NestHttpRequestLike {
 
 export interface NestHttpResponseLike {
     readonly statusCode?: number;
+    readonly writableEnded?: boolean;
     setHeader?(name: string, value: string): unknown;
     header?(name: string, value: string): unknown;
-    on?(event: "finish", listener: () => void): unknown;
+    on?(event: "finish" | "close", listener: () => void): unknown;
 }
 
 export interface NestMiddlewareOptions {
     readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
+    readonly validateUuid?: boolean;
     readonly extractContext?: (req: NestHttpRequestLike) => LogContext;
 }
 
@@ -242,12 +248,14 @@ export function createNestLoggerMiddleware(
     const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
-    const redactor = createRedactor({ redactUrls: true });
+    const redactor = resolveAdapterRedactor(targetLogger, true);
 
     return (req, res, next) => {
         const raw = req.headers?.[headerName];
-        const incoming = typeof raw === "string" ? raw.trim() : Array.isArray(raw) ? raw[0]?.trim() : undefined;
-        const correlationId = incoming && incoming.length > 0 ? incoming : randomUUID();
+        const rawStr = typeof raw === "string" ? raw : Array.isArray(raw) ? raw[0] : undefined;
+        const correlationId =
+            sanitizeCorrelationId(rawStr, { validateUuid: options.validateUuid ?? false }) ??
+            randomUUID();
 
         res.setHeader?.(headerName, correlationId);
         res.header?.(headerName, correlationId);
@@ -257,7 +265,7 @@ export function createNestLoggerMiddleware(
         const context: LogContext = { ...(extra ?? {}), correlationId };
 
         store.run(context, () => {
-            res.on?.("finish", () => {
+            attachFinishOrCloseListener(res, () => {
                 const statusCode = res.statusCode ?? 200;
                 const method = req.method ?? "GET";
                 const path = redactor.sanitizeUrl(req.originalUrl ?? req.url ?? "/");
@@ -305,7 +313,7 @@ export function logNestException(
 ): void {
     const http = host.switchToHttp();
     const req = http.getRequest();
-    const redactor = createRedactor({ redactUrls: true });
+    const redactor = resolveAdapterRedactor(logger, true);
     const path = redactor.sanitizeUrl(req?.originalUrl ?? req?.url ?? "/");
     const method = req?.method ?? "UNKNOWN";
     const statusCode =

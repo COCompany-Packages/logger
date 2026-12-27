@@ -6,8 +6,11 @@ import { describe, it } from "vitest";
 import {
     CallbackTransport,
     ConsoleTransport,
+    createJsonFormatter,
     createLogger,
+    createPrettyFormatter,
     MemoryTransport,
+    resolveColorsEnabled,
     RotatingFileTransport,
     StreamTransport,
 } from "../dist/esm/index.js";
@@ -91,6 +94,51 @@ describe("Formatters & Transports", () => {
         assert.equal(otelJson.Resource["service.name"], "api");
         assert.equal(otelJson.Attributes["code.module"], "auth");
         assert.equal(otelJson.Attributes["enduser.id"], "u-1");
+        // OTel Timestamp must be a lossless decimal nanosecond string
+        assert.equal(typeof otelJson.Timestamp, "string");
+        assert.match(otelJson.Timestamp, /^\d{19,}$/);
+
+        // GCP preset must include requestId when present
+        gcpMem.clear();
+        gcpLogger.info("Traced request", { requestId: "req-42" });
+        const gcpReq = JSON.parse(gcpMem.lines[0] ?? "{}") as Record<string, unknown>;
+        assert.equal(gcpReq.requestId, "req-42");
+
+        // Pretty formatter must honor timestamp: "none"
+        const prettyMem = new MemoryTransport();
+        const prettyNoTs = createLogger({
+            level: "info",
+            format: createPrettyFormatter({ colors: false }),
+            timestamp: "none",
+            transports: [prettyMem],
+        });
+        prettyNoTs.info("No timestamp line");
+        assert.equal(prettyMem.lines[0], "INFO  No timestamp line");
+
+        // JSON formatter with space must still handle BigInt/circular safely via interceptors
+        const spacedJson = createJsonFormatter({ space: 2 });
+        const spacedMem = new MemoryTransport();
+        const spacedLogger = createLogger({
+            level: "info",
+            format: spacedJson,
+            transports: [spacedMem],
+            interceptors: [
+                {
+                    onLog: (rec) => {
+                        const loop: Record<string, unknown> = { big: 123n };
+                        loop.self = loop;
+                        return { ...rec, context: { ...(rec.context ?? {}), loop } };
+                    },
+                },
+            ],
+        });
+        spacedLogger.info("Spaced safe JSON");
+        assert.ok(spacedMem.lines[0]?.includes('"123n"'));
+        assert.ok(spacedMem.lines[0]?.includes('"[Circular]"'));
+
+        // resolveColorsEnabled follows no-color.org for NO_COLOR=""
+        assert.equal(resolveColorsEnabled("auto", { NO_COLOR: "", FORCE_COLOR: "1" }), true);
+        assert.equal(resolveColorsEnabled("auto", { NO_COLOR: "1", FORCE_COLOR: "1" }), false);
     });
 
     it("routes ConsoleTransport errors to stderr and info to stdout, and isolates failing transports", () => {
@@ -168,5 +216,69 @@ describe("Formatters & Transports", () => {
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    it("handles MemoryTransport maxEntries=0, defensive copy, flush/close errors, and StreamTransport close edge cases", async () => {
+        const zeroMem = new MemoryTransport({ maxEntries: 0 });
+        zeroMem.write(
+            {
+                timestamp: Temporal.Now.instant(),
+                formattedTimestamp: "now",
+                level: "info",
+                levelValue: 30,
+                severity: "INFO",
+                message: "dropped",
+                environment: "test",
+            },
+            "dropped",
+        );
+        assert.equal(zeroMem.entries.length, 0);
+
+        const copyMem = new MemoryTransport({ maxEntries: 2 });
+        const baseRec = {
+            timestamp: Temporal.Now.instant(),
+            formattedTimestamp: "now",
+            level: "info" as const,
+            levelValue: 30,
+            severity: "INFO",
+            message: "kept",
+            environment: "test" as const,
+        };
+        copyMem.write(baseRec, "kept");
+        const snapshot = copyMem.entries as unknown as unknown[];
+        snapshot.pop();
+        assert.equal(copyMem.entries.length, 1);
+
+        const reportedErrors: string[] = [];
+        const badFlush = new CallbackTransport({
+            name: "bad-flush",
+            onLog: () => undefined,
+            onFlush: () => {
+                throw new Error("flush boom");
+            },
+            onClose: () => {
+                throw new Error("close boom");
+            },
+        });
+        const l = createLogger({
+            level: "info",
+            transports: [badFlush],
+            onTransportError: (_err, name) => reportedErrors.push(name),
+        });
+        await l.close();
+        assert.deepEqual(reportedErrors, ["bad-flush", "bad-flush"]);
+
+        // Already-destroyed stream must resolve close() immediately without hanging
+        const destroyedStream = new StreamTransport({
+            stream: {
+                destroyed: true,
+                write: () => true,
+                end: () => {
+                    throw new Error("should not call end");
+                },
+            },
+            closeStreamOnClose: true,
+        });
+        await destroyedStream.close();
     });
 });

@@ -25,6 +25,8 @@ import type {
     TimestampFormat,
 } from "../types.js";
 
+export const INTERNAL_REDACTOR = Symbol.for("@co-company/logger/internal-redactor");
+
 const RESERVED_TOP_LEVEL_CONTEXT_KEYS = new Set([
     "correlationId",
     "requestId",
@@ -166,6 +168,8 @@ export class CoLogger implements Logger {
     readonly service: string | undefined;
     readonly module: string | undefined;
 
+    readonly [INTERNAL_REDACTOR]: Redactor;
+
     constructor(
         runtime: SharedRuntime,
         options: {
@@ -178,6 +182,7 @@ export class CoLogger implements Logger {
         this.service = options.service;
         this.module = options.module;
         this.bindings = options.bindings ? { ...options.bindings } : {};
+        this[INTERNAL_REDACTOR] = runtime.redactor;
     }
 
     get level(): LogLevelWithSilent {
@@ -282,24 +287,42 @@ export class CoLogger implements Logger {
     }
 
     async flush(): Promise<void> {
-        await Promise.allSettled(
-            this.runtime.transports.map(async (transport) => {
+        const transports = [...this.runtime.transports];
+        const results = await Promise.allSettled(
+            transports.map(async (transport) => {
                 if (typeof transport.flush === "function") {
                     await transport.flush();
                 }
             }),
         );
+        results.forEach((result, index) => {
+            if (result.status === "rejected") {
+                this.runtime.onTransportError(
+                    result.reason,
+                    transports[index]?.name ?? "unnamed-transport",
+                );
+            }
+        });
     }
 
     async close(): Promise<void> {
         await this.flush();
-        await Promise.allSettled(
-            this.runtime.transports.map(async (transport) => {
+        const transports = [...this.runtime.transports];
+        const results = await Promise.allSettled(
+            transports.map(async (transport) => {
                 if (typeof transport.close === "function") {
                     await transport.close();
                 }
             }),
         );
+        results.forEach((result, index) => {
+            if (result.status === "rejected") {
+                this.runtime.onTransportError(
+                    result.reason,
+                    transports[index]?.name ?? "unnamed-transport",
+                );
+            }
+        });
     }
 
     private emit(level: LogLevel, first: string | LogMeta | Error, second?: LogMeta | string): void {
@@ -317,12 +340,15 @@ export class CoLogger implements Logger {
             ...(meta ?? {}),
         };
 
-        const correlationId = extractOptionalString(merged, "correlationId");
-        const requestId = extractOptionalString(merged, "requestId");
-        const traceId = extractOptionalString(merged, "traceId");
-        const spanId = extractOptionalString(merged, "spanId");
-        const tenantId = extractOptionalString(merged, "tenantId");
-        const userId = extractOptionalString(merged, "userId");
+        const sanitizeField = (val: string | undefined): string | undefined =>
+            val !== undefined ? this.runtime.redactor.sanitizeString(val) : undefined;
+
+        const correlationId = sanitizeField(extractOptionalString(merged, "correlationId"));
+        const requestId = sanitizeField(extractOptionalString(merged, "requestId"));
+        const traceId = sanitizeField(extractOptionalString(merged, "traceId"));
+        const spanId = sanitizeField(extractOptionalString(merged, "spanId"));
+        const tenantId = sanitizeField(extractOptionalString(merged, "tenantId"));
+        const userId = sanitizeField(extractOptionalString(merged, "userId"));
 
         let primaryError: Error | undefined = directError;
         let errorKeyToStrip: string | undefined;
@@ -456,9 +482,19 @@ export function createGlobalLoggerProxy(
     getActive: () => Logger,
     childBindings?: LogMeta & { readonly module?: string; readonly service?: string },
 ): Logger {
+    let cachedActive: Logger | undefined;
+    let cachedTarget: Logger | undefined;
+
     const resolveTarget = (): Logger => {
         const active = getActive();
-        return childBindings ? active.child(childBindings) : active;
+        if (!childBindings) {
+            return active;
+        }
+        if (active !== cachedActive || !cachedTarget) {
+            cachedActive = active;
+            cachedTarget = active.child(childBindings);
+        }
+        return cachedTarget;
     };
 
     const callLevel = (
@@ -476,7 +512,10 @@ export function createGlobalLoggerProxy(
         }
     };
 
-    return {
+    const proxy: Logger & { readonly [INTERNAL_REDACTOR]?: Redactor | undefined } = {
+        get [INTERNAL_REDACTOR](): Redactor | undefined {
+            return (getActive() as Logger & { readonly [INTERNAL_REDACTOR]?: Redactor | undefined })[INTERNAL_REDACTOR];
+        },
         get level() {
             return resolveTarget().level;
         },
@@ -522,4 +561,5 @@ export function createGlobalLoggerProxy(
         flush: () => getActive().flush(),
         close: () => getActive().close(),
     };
+    return proxy;
 }

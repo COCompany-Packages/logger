@@ -85,4 +85,37 @@ describe("@co-company/logger/browser & @co-company/logger/angular", () => {
         });
         assert.equal(direct.service, "angular-app");
     });
+
+    it("serializes structured metadata safely in browsers without global Buffer", () => {
+        const memory = new MemoryTransport();
+        const logger = createBrowserLogger({
+            service: "browser-only",
+            level: "debug",
+            transports: [memory],
+        });
+
+        const originalBuffer = globalThis.Buffer;
+        Object.defineProperty(globalThis, "Buffer", {
+            configurable: true,
+            writable: true,
+            value: undefined,
+        });
+
+        try {
+            logger.debug("Background task enqueued", {
+                taskId: "co-task-1",
+                name: "Generar reporte mensual PDF",
+                priority: "normal",
+                nested: { ok: true, items: [1, 2] },
+            });
+            assert.equal(memory.records.length, 1);
+            assert.equal(memory.records[0]?.context?.taskId, "co-task-1");
+        } finally {
+            Object.defineProperty(globalThis, "Buffer", {
+                configurable: true,
+                writable: true,
+                value: originalBuffer,
+            });
+        }
+    });
 });

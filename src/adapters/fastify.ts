@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
 import { logger as defaultLogger } from "../core/logger.js";
-import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { LogContext, Logger, LogLevel } from "../types.js";
+import { resolveAdapterRedactor, sanitizeCorrelationId } from "./shared.js";
 
 /**
  * Structural Fastify interfaces so this adapter requires ZERO runtime Fastify dependency.
@@ -45,6 +45,7 @@ export interface FastifyLoggerPluginOptions {
     readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
+    readonly validateUuid?: boolean;
     readonly skip?: (request: FastifyRequestLike) => boolean;
 }
 
@@ -59,13 +60,16 @@ export function registerFastifyLoggerHooks(
     const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
-    const redactor = createRedactor({ redactUrls: true });
+    const redactor = resolveAdapterRedactor(targetLogger, true);
     const startTimes = new WeakMap<FastifyRequestLike, Temporal.Instant>();
 
     fastify.addHook("onRequest", (request, reply, done) => {
         const raw = request.headers[headerName];
-        const incoming = typeof raw === "string" ? raw.trim() : Array.isArray(raw) ? raw[0]?.trim() : undefined;
-        const correlationId = incoming || request.id || randomUUID();
+        const rawStr = typeof raw === "string" ? raw : Array.isArray(raw) ? raw[0] : undefined;
+        const correlationId =
+            sanitizeCorrelationId(rawStr, { validateUuid: options.validateUuid ?? false }) ??
+            sanitizeCorrelationId(request.id, { validateUuid: options.validateUuid ?? false }) ??
+            randomUUID();
 
         reply.header(headerName, correlationId);
         startTimes.set(request, Temporal.Now.instant());

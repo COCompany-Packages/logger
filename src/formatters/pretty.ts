@@ -1,4 +1,4 @@
-import { formatLocalDateTime } from "../time.js";
+import { safeJsonStringify } from "../serialization/serializer.js";
 import type { ColorMode, LogFormatter, LogLevel, LogRecord, SerializedError } from "../types.js";
 
 const ANSI = {
@@ -46,9 +46,6 @@ export function resolveColorsEnabled(
         return mode;
     }
     if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") {
-        return false;
-    }
-    if (env.NO_COLOR === "") {
         return false;
     }
     if (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== "0" && env.FORCE_COLOR.toLowerCase() !== "false") {
@@ -107,7 +104,7 @@ function renderErrorBlock(error: SerializedError, useColors: boolean, indent = "
     }
 
     if (error.details !== undefined) {
-        const detailsJson = JSON.stringify(error.details, null, 2);
+        const detailsJson = safeJsonStringify(error.details, 2);
         lines.push(`${indent}${paintDim(`details: ${detailsJson}`)}`);
     }
 
@@ -140,9 +137,6 @@ export function createPrettyFormatter(options: PrettyFormatterOptions = {}): Log
                         ? String(record.formattedTimestamp)
                         : record.formattedTimestamp;
                 parts.push(useColors ? `${ANSI.gray}${ts}${ANSI.reset}` : ts);
-            } else if (showTimestamp && record.formattedTimestamp === undefined) {
-                const fallbackTs = formatLocalDateTime(record.timestamp);
-                parts.push(useColors ? `${ANSI.gray}${fallbackTs}${ANSI.reset}` : fallbackTs);
             }
 
             const levelBadge = useColors
@@ -207,7 +201,7 @@ export function createPrettyFormatter(options: PrettyFormatterOptions = {}): Log
 
             if (nestedEntries.length > 0) {
                 const nestedLines = nestedEntries.map(([key, value]) => {
-                    const rendered = JSON.stringify(value, null, 2)
+                    const rendered = safeJsonStringify(value, 2)
                         .split("\n")
                         .map((l, idx) => (idx === 0 ? l : `    ${l}`))
                         .join("\n");

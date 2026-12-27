@@ -57,6 +57,7 @@ function buildGcpPayload(record: LogRecord): Record<string, unknown> {
     if (record.module !== undefined) payload.module = record.module;
     if (record.version !== undefined) payload.version = record.version;
     if (record.correlationId !== undefined) payload.correlationId = record.correlationId;
+    if (record.requestId !== undefined) payload.requestId = record.requestId;
     if (record.tenantId !== undefined) payload.tenantId = record.tenantId;
     if (record.userId !== undefined) payload.userId = record.userId;
     if (record.traceId !== undefined) payload["logging.googleapis.com/trace"] = record.traceId;
@@ -101,7 +102,7 @@ function buildOtelPayload(record: LogRecord): Record<string, unknown> {
     }
 
     const payload: Record<string, unknown> = {
-        Timestamp: Number(record.timestamp.epochNanoseconds),
+        Timestamp: record.timestamp.epochNanoseconds.toString(),
         ObservedTimestamp: record.formattedTimestamp ?? record.timestamp.toString(),
         SeverityText: record.level.toUpperCase(),
         SeverityNumber: OTEL_SEVERITY_NUMBERS[record.level],
@@ -134,10 +135,7 @@ export function createJsonFormatter(options: JsonFormatterOptions = {}): LogForm
                     payload = buildStandardPayload(record);
                     break;
             }
-            if (space !== undefined) {
-                return JSON.stringify(payload, null, space);
-            }
-            return safeJsonStringify(payload);
+            return safeJsonStringify(payload, space);
         },
     };
 }

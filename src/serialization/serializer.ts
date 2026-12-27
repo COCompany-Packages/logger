@@ -169,14 +169,20 @@ export function serializeValue(
     }
 
     if (
-        value instanceof Temporal.Instant ||
-        value instanceof Temporal.ZonedDateTime ||
-        value instanceof Temporal.PlainDate ||
-        value instanceof Temporal.PlainTime ||
-        value instanceof Temporal.PlainDateTime ||
-        value instanceof Temporal.Duration
+        typeof Temporal !== "undefined" &&
+        (value instanceof Temporal.Instant ||
+            value instanceof Temporal.ZonedDateTime ||
+            value instanceof Temporal.PlainDate ||
+            value instanceof Temporal.PlainTime ||
+            value instanceof Temporal.PlainDateTime ||
+            value instanceof Temporal.Duration)
     ) {
         return value.toString();
+    }
+    if (Object.prototype.toString.call(value) === "[object Date]") {
+        const jsonFn = (value as { toJSON?: () => unknown }).toJSON;
+        const iso = typeof jsonFn === "function" ? jsonFn.call(value) : undefined;
+        return typeof iso === "string" ? iso : String(value);
     }
     if (value instanceof URL) {
         return redactor.sanitizeUrl(value.toString());
@@ -184,7 +190,7 @@ export function serializeValue(
     if (value instanceof RegExp) {
         return value.toString();
     }
-    if (Buffer.isBuffer(value)) {
+    if (typeof Buffer !== "undefined" && Buffer.isBuffer(value)) {
         return `[Buffer ${value.byteLength} bytes]`;
     }
     if (ArrayBuffer.isView(value)) {
@@ -270,22 +276,44 @@ export function serializeValue(
     return String(value);
 }
 
-export function safeJsonStringify(value: unknown): string {
+function toSafeJsonValue(value: unknown, seen: WeakSet<object>): unknown {
+    if (value === null || value === undefined) {
+        return value;
+    }
+    const type = typeof value;
+    if (type === "bigint") {
+        return `${value.toString()}n`;
+    }
+    if (type !== "object") {
+        return value;
+    }
+    if (seen.has(value as object)) {
+        return "[Circular]";
+    }
+    seen.add(value as object);
     try {
-        return JSON.stringify(value);
+        if (Array.isArray(value)) {
+            return value.map((item) => toSafeJsonValue(item, seen));
+        }
+        const toJson = (value as { toJSON?: () => unknown }).toJSON;
+        if (typeof toJson === "function") {
+            return toSafeJsonValue(toJson.call(value), seen);
+        }
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+            out[k] = toSafeJsonValue(v, seen);
+        }
+        return out;
+    } finally {
+        seen.delete(value as object);
+    }
+}
+
+export function safeJsonStringify(value: unknown, space?: number): string {
+    try {
+        return space !== undefined ? JSON.stringify(value, null, space) : JSON.stringify(value);
     } catch {
-        const seen = new WeakSet<object>();
-        return JSON.stringify(value, (_key, val: unknown) => {
-            if (typeof val === "bigint") {
-                return `${val.toString()}n`;
-            }
-            if (typeof val === "object" && val !== null) {
-                if (seen.has(val)) {
-                    return "[Circular]";
-                }
-                seen.add(val);
-            }
-            return val;
-        });
+        const safe = toSafeJsonValue(value, new WeakSet<object>());
+        return space !== undefined ? JSON.stringify(safe, null, space) : JSON.stringify(safe);
     }
 }

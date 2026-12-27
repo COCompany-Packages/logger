@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
 import { logger as defaultLogger } from "../core/logger.js";
-import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { Logger, LogLevel } from "../types.js";
+import { resolveAdapterRedactor, sanitizeCorrelationId } from "./shared.js";
 
 /**
  * Structural Hono Context interface (zero runtime Hono dependency).
@@ -27,6 +27,7 @@ export interface HonoLoggerMiddlewareOptions {
     readonly logger?: Logger | undefined;
     readonly contextStore?: LogContextStore;
     readonly correlationHeader?: string;
+    readonly validateUuid?: boolean;
     readonly skip?: (c: HonoContextLike) => boolean;
 }
 
@@ -40,11 +41,13 @@ export function createHonoLoggerMiddleware(
     const targetLogger = options.logger ?? defaultLogger;
     const store = options.contextStore ?? defaultLogContext;
     const headerName = (options.correlationHeader ?? "x-correlation-id").toLowerCase();
-    const redactor = createRedactor({ redactUrls: true });
+    const redactor = resolveAdapterRedactor(targetLogger, true);
 
     return async (c, next) => {
-        const incoming = c.req.header(headerName)?.trim();
-        const correlationId = incoming || randomUUID();
+        const correlationId =
+            sanitizeCorrelationId(c.req.header(headerName), {
+                validateUuid: options.validateUuid ?? false,
+            }) ?? randomUUID();
         c.header(headerName, correlationId);
 
         const startedAt = Temporal.Now.instant();

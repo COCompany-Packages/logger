@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { defaultLogContext, type LogContextStore } from "../context/store.js";
 import { logger as defaultLogger } from "../core/logger.js";
-import { createRedactor } from "../security/redactor.js";
 import { elapsedMsSince } from "../time.js";
 import type { LogContext, Logger, LogLevel } from "../types.js";
+import {
+    attachFinishOrCloseListener,
+    resolveAdapterRedactor,
+    sanitizeCorrelationId,
+} from "./shared.js";
 
 /**
  * Structural Express-compatible interfaces so this adapter introduces ZERO
@@ -20,6 +24,7 @@ export interface ExpressRequestLike {
 
 export interface ExpressResponseLike {
     readonly statusCode: number;
+    readonly writableEnded?: boolean;
     setHeader?(name: string, value: string): unknown;
     on?(event: "finish" | "close", listener: () => void): unknown;
 }
@@ -38,8 +43,6 @@ export type ExpressErrorMiddleware = (
     res: ExpressResponseLike,
     next: ExpressNextFunction,
 ) => void;
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function readHeader(req: ExpressRequestLike, name: string): string | undefined {
     const raw = req.headers[name.toLowerCase()];
@@ -76,9 +79,7 @@ export function createExpressContextMiddleware(
 
     return (req, res, next) => {
         const incoming = readHeader(req, headerName);
-        const validIncoming =
-            incoming !== undefined && (!validateUuid || UUID_REGEX.test(incoming));
-        const correlationId = validIncoming ? incoming : generateId();
+        const correlationId = sanitizeCorrelationId(incoming, { validateUuid }) ?? generateId();
 
         res.setHeader?.(headerName, correlationId);
 
@@ -114,7 +115,7 @@ export function createExpressHttpLoggerMiddleware(
     const includeIp = options.includeIp ?? false;
     const includeUserAgent = options.includeUserAgent ?? false;
     const sanitizeQuery = options.sanitizeQuery ?? true;
-    const redactor = createRedactor({ redactUrls: sanitizeQuery });
+    const redactor = resolveAdapterRedactor(logger, sanitizeQuery);
 
     const levelSelector =
         options.customLogLevel ??
@@ -127,35 +128,33 @@ export function createExpressHttpLoggerMiddleware(
     return (req, res, next) => {
         const startedAt = Temporal.Now.instant();
 
-        if (typeof res.on === "function") {
-            res.on("finish", () => {
-                if (options.skip?.(req, res)) {
-                    return;
-                }
+        attachFinishOrCloseListener(res, () => {
+            if (options.skip?.(req, res)) {
+                return;
+            }
 
-                const durationMs = elapsedMsSince(startedAt);
-                const rawPath = req.originalUrl ?? req.url ?? req.path ?? "/";
-                const safePath = sanitizeQuery ? redactor.sanitizeUrl(rawPath) : rawPath;
-                const level = levelSelector(req, res);
+            const durationMs = elapsedMsSince(startedAt);
+            const rawPath = req.originalUrl ?? req.url ?? req.path ?? "/";
+            const safePath = sanitizeQuery ? redactor.sanitizeUrl(rawPath) : rawPath;
+            const level = levelSelector(req, res);
 
-                const payload: Record<string, unknown> = {
-                    method: req.method,
-                    path: safePath,
-                    statusCode: res.statusCode,
-                    durationMs,
-                };
+            const payload: Record<string, unknown> = {
+                method: req.method,
+                path: safePath,
+                statusCode: res.statusCode,
+                durationMs,
+            };
 
-                if (includeIp && req.ip) {
-                    payload.ip = req.ip;
-                }
-                if (includeUserAgent) {
-                    const ua = readHeader(req, "user-agent");
-                    if (ua) payload.userAgent = ua;
-                }
+            if (includeIp && req.ip) {
+                payload.ip = req.ip;
+            }
+            if (includeUserAgent) {
+                const ua = readHeader(req, "user-agent");
+                if (ua) payload.userAgent = ua;
+            }
 
-                logger[level](`${req.method} ${safePath}`, payload);
-            });
-        }
+            logger[level](`${req.method} ${safePath}`, payload);
+        });
 
         next();
     };
@@ -175,7 +174,7 @@ export function createExpressErrorLoggerMiddleware(
 ): ExpressErrorMiddleware {
     const logger = options.logger ?? defaultLogger;
     const { isOperationalError } = options;
-    const redactor = createRedactor({ redactUrls: true });
+    const redactor = resolveAdapterRedactor(logger, true);
 
     return (err, req, _res, next) => {
         const rawPath = req.originalUrl ?? req.url ?? req.path ?? "/";
