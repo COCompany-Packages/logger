@@ -6,6 +6,15 @@ All automated npm releases and changes for `@co-company/logger` are recorded in 
 
 <!-- releases -->
 
+## [v1.4.0] - 2027-01-01
+
+- **npm package:** [`@co-company/logger@1.4.0`](https://www.npmjs.com/package/@co-company/logger/v/1.4.0)
+- **Published at (UTC):** `2027-01-01T01:15:31.916312988Z`
+- **Release type:** `minor` | **Pipeline:** GitHub Actions | **Commit:** `32523f7`
+
+### Features
+- feat: docs and adapters loggers (`32523f7`)
+
 ## [v1.3.1] - 2026-12-27
 
 - **npm package:** [`@co-company/logger@1.3.1`](https://www.npmjs.com/package/@co-company/logger/v/1.3.1)
