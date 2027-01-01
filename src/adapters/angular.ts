@@ -60,6 +60,61 @@ export function provideCoLogger(
 }
 
 export {
+    asBunyanLogger,
+    BunyanTransport,
+    createBunyanBridge,
+    createBunyanTransport,
+    type BunyanBridgeLogger,
+    type BunyanLoggerLike,
+    type BunyanTransportOptions,
+} from "./bunyan.js";
+export {
+    asConsolaLogger,
+    ConsolaTransport,
+    createConsolaBridge,
+    createConsolaTransport,
+    type ConsolaBridgeLogger,
+    type ConsolaLike,
+    type ConsolaTransportOptions,
+} from "./consola.js";
+export {
+    asLog4jsLogger,
+    createLog4jsBridge,
+    createLog4jsTransport,
+    Log4jsTransport,
+    type Log4jsBridgeLogger,
+    type Log4jsLoggerLike,
+    type Log4jsTransportOptions,
+} from "./log4js.js";
+export {
+    asOtelLogger,
+    createOtelBridge,
+    createOtelTransport,
+    OtelTransport,
+    type OtelLoggerLike,
+    type OtelLogRecordLike,
+    type OtelTransportOptions,
+} from "./otel.js";
+export {
+    asPinoLogger,
+    createPinoBridge,
+    createPinoTransport,
+    PinoTransport,
+    type PinoBridgeLogger,
+    type PinoLoggerLike,
+    type PinoTransportOptions,
+} from "./pino.js";
+export {
+    asWinstonLogger,
+    createWinstonBridge,
+    createWinstonTransport,
+    WinstonTransport,
+    type WinstonBridgeLogger,
+    type WinstonLoggerLike,
+    type WinstonTransportOptions,
+} from "./winston.js";
+
+export {
     browserLogger,
     BrowserConsoleTransport,
     CallbackTransport,

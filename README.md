@@ -307,6 +307,20 @@ import { createHonoLoggerMiddleware } from '@co-company/logger/hono';
 
 ---
 
+## Detailed Documentation (`docs/`)
+
+Every module, transport, security/context helper, and framework adapter has a dedicated bilingual API guide with complete type/interface/class/function reference tables and multiple concrete examples:
+
+| Folder | Guides |
+| --- | --- |
+| **Architecture** | [ARCHITECTURE](./docs/ARCHITECTURE.md) |
+| **`docs/core/`** | [logger](./docs/core/logger.md) · [levels-and-time](./docs/core/levels-and-time.md) · [formatters-and-serialization](./docs/core/formatters-and-serialization.md) |
+| **`docs/security-and-context/`** | [security](./docs/security-and-context/security.md) · [context](./docs/security-and-context/context.md) · [browser](./docs/security-and-context/browser.md) |
+| **`docs/transports/`** | [console-and-stream](./docs/transports/console-and-stream.md) · [file](./docs/transports/file.md) · [memory-callback-browser](./docs/transports/memory-callback-browser.md) |
+| **`docs/adapters/`** | [external-loggers](./docs/adapters/external-loggers.md) · [angular](./docs/adapters/angular.md) · [express](./docs/adapters/express.md) · [nestjs](./docs/adapters/nestjs.md) · [fastify](./docs/adapters/fastify.md) · [koa](./docs/adapters/koa.md) · [hono](./docs/adapters/hono.md) · [compat](./docs/adapters/compat.md) |
+
+---
+
 ## Scripts
 
 ```bash

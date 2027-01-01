@@ -20,6 +20,12 @@ try {
   const esmFastify = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/fastify.js')).href);
   const esmKoa = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/koa.js')).href);
   const esmHono = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/hono.js')).href);
+  const esmPino = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/pino.js')).href);
+  const esmWinston = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/winston.js')).href);
+  const esmOtel = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/otel.js')).href);
+  const esmConsola = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/consola.js')).href);
+  const esmBunyan = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/bunyan.js')).href);
+  const esmLog4js = await import(pathToFileURL(resolve(ROOT, 'dist/esm/adapters/log4js.js')).href);
 
   const mem = new esmTransports.MemoryTransport();
   const logger = esmCore.createLogger({
@@ -40,8 +46,21 @@ try {
   assert.equal(typeof esmNest.createNestLoggerMiddleware, 'function');
   assert.equal(typeof esmExpress.createExpressHttpLoggerMiddleware, 'function');
   assert.equal(typeof esmFastify.registerFastifyLoggerHooks, 'function');
+  assert.equal(typeof esmFastify.createFastifyLoggerInstance, 'function');
   assert.equal(typeof esmKoa.createKoaLoggerMiddleware, 'function');
   assert.equal(typeof esmHono.createHonoLoggerMiddleware, 'function');
+  assert.equal(typeof esmPino.PinoTransport, 'function');
+  assert.equal(typeof esmPino.asPinoLogger, 'function');
+  assert.equal(typeof esmWinston.WinstonTransport, 'function');
+  assert.equal(typeof esmWinston.asWinstonLogger, 'function');
+  assert.equal(typeof esmOtel.OtelTransport, 'function');
+  assert.equal(typeof esmOtel.asOtelLogger, 'function');
+  assert.equal(typeof esmConsola.ConsolaTransport, 'function');
+  assert.equal(typeof esmConsola.asConsolaLogger, 'function');
+  assert.equal(typeof esmBunyan.BunyanTransport, 'function');
+  assert.equal(typeof esmBunyan.asBunyanLogger, 'function');
+  assert.equal(typeof esmLog4js.Log4jsTransport, 'function');
+  assert.equal(typeof esmLog4js.asLog4jsLogger, 'function');
 
   // 2. Verify CJS exports
   const require = createRequire(import.meta.url);

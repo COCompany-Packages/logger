@@ -302,6 +302,20 @@ import { createHonoLoggerMiddleware } from '@co-company/logger/hono';
 
 ---
 
+## Documentación detallada (`docs/`)
+
+Cada módulo, transporte, utilidad de seguridad/contexto y adaptador de framework cuenta con una guía bilingüe dedicada con tablas completas de tipos/interfaces/clases/funciones y múltiples ejemplos concretos:
+
+| Carpeta | Guías |
+| --- | --- |
+| **Arquitectura** | [ARCHITECTURE](./docs/ARCHITECTURE.es.md) |
+| **`docs/core/`** | [logger](./docs/core/logger.es.md) · [levels-and-time](./docs/core/levels-and-time.es.md) · [formatters-and-serialization](./docs/core/formatters-and-serialization.es.md) |
+| **`docs/security-and-context/`** | [security](./docs/security-and-context/security.es.md) · [context](./docs/security-and-context/context.es.md) · [browser](./docs/security-and-context/browser.es.md) |
+| **`docs/transports/`** | [console-and-stream](./docs/transports/console-and-stream.es.md) · [file](./docs/transports/file.es.md) · [memory-callback-browser](./docs/transports/memory-callback-browser.es.md) |
+| **`docs/adapters/`** | [external-loggers](./docs/adapters/external-loggers.es.md) · [angular](./docs/adapters/angular.es.md) · [express](./docs/adapters/express.es.md) · [nestjs](./docs/adapters/nestjs.es.md) · [fastify](./docs/adapters/fastify.es.md) · [koa](./docs/adapters/koa.es.md) · [hono](./docs/adapters/hono.es.md) · [compat](./docs/adapters/compat.es.md) |
+
+---
+
 ## Comandos
 
 ```bash

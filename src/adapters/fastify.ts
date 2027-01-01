@@ -3,7 +3,16 @@ import { defaultLogContext, type LogContextStore } from "../context/store.js";
 import { logger as defaultLogger } from "../core/logger.js";
 import { elapsedMsSince } from "../time.js";
 import type { LogContext, Logger, LogLevel } from "../types.js";
+import { asPinoLogger, type PinoBridgeLogger } from "./pino.js";
 import { resolveAdapterRedactor, sanitizeCorrelationId } from "./shared.js";
+
+/**
+ * Creates a Pino-compatible `loggerInstance` backed by `@co-company/logger`
+ * that can be passed directly into `Fastify({ loggerInstance })`.
+ */
+export function createFastifyLoggerInstance(targetLogger: Logger = defaultLogger): PinoBridgeLogger {
+    return asPinoLogger(targetLogger);
+}
 
 /**
  * Structural Fastify interfaces so this adapter requires ZERO runtime Fastify dependency.
